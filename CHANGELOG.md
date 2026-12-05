@@ -10,5 +10,10 @@ First public release.
 - `@perqz/mesh-compute`: `pm-wasm-1` jobs in a worker sandbox with limits, signed receipts, quorum agreement.
 - `@perqz/mesh-db`: single-writer encrypted, signed, hash-chained logs; replicas; fork detection; recovery;
   a small key-value database.
-- `@perqz/mesh-node`: HTTP node, replicating client, `perqz-mesh` CLI.
+- `@perqz/mesh-wire`: dependency-free protobuf codec for `mesh.proto`, request/response frames, and transports
+  for TCP, WebSocket (RFC 6455, client and server), WebRTC data channels and Janus text rooms.
+- `@perqz/mesh-node`: one set of operations served over HTTP, TCP, WebSocket, WebRTC and Janus; replicating
+  client; `connectNode()`; `perqz-mesh` CLI.
+- Language-neutral protocol: `spec/PROTOCOL.md`, `proto/perqz/mesh/v1/mesh.proto`, `spec/vectors.json`.
+- Python library `perqz-mesh` and Go module, both passing the shared vectors and a live interop test.
 - `@perqz/mesh`: one package that re-exports all of the above.

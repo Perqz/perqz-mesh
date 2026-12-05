@@ -2,5 +2,5 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "rootDir": "src", "outDir": "dist" },
   "include": ["src"],
-  "references": [{ "path": "../core" }, { "path": "../storage" }, { "path": "../compute" }, { "path": "../db" }, { "path": "../node" }]
+  "references": [{ "path": "../core" }, { "path": "../wire" }, { "path": "../storage" }, { "path": "../compute" }, { "path": "../db" }, { "path": "../node" }]
 }

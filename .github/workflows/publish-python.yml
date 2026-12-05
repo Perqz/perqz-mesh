@@ -1,0 +1,20 @@
+name: publish-python
+# Publishes the Python library to PyPI on tags like python-v0.1.0 (trusted publishing; configure it on PyPI first).
+on:
+  push:
+    tags: ["python-v*"]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install build && python -m build python
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: python/dist

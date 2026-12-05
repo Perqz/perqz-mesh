@@ -1,11 +1,34 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { Server as NetServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { type Identity, isCid, MeshError, MESH_PROTOCOL_VERSION, nodeIdOf, utf8 } from "@perqz/mesh-core";
+import {
+  canonicalBytes,
+  fromUtf8,
+  type Identity,
+  isCid,
+  MeshError,
+  MESH_PROTOCOL_VERSION,
+  nodeIdOf,
+  utf8,
+} from "@perqz/mesh-core";
 import { FsBlockStore, MAX_BLOCK_SIZE, respondToChallenge } from "@perqz/mesh-storage";
 import { executeJob, type JobLimits, validateSpec } from "@perqz/mesh-compute";
-import type { LogEntry } from "@perqz/mesh-db";
-import { verifyRequest } from "./auth.js";
+import type { LogEntry, LogGenesis } from "@perqz/mesh-db";
+import {
+  acceptWebSocket,
+  answerWebRtcOffer,
+  JanusRoom,
+  listenTcp,
+  type MessageChannel,
+  type Msg,
+  type PeerConnectionCtor,
+  type RpcHandler,
+  serveChannel,
+  verifyRequest,
+  wsChannel,
+  WS_PROTOCOL,
+} from "@perqz/mesh-wire";
 import { FsLogStore } from "./logstore.js";
 import { MeshClient } from "./client.js";
 
@@ -26,32 +49,53 @@ export interface NodeOptions {
   maxJobLimits?: Partial<JobLimits>;
   /** Stop accepting new blocks above this many bytes. */
   maxStorageBytes?: number;
-  /** Other nodes, shared through /v1/peers and used to fetch job inputs this node lacks. */
+  /** Other nodes (HTTP URLs), shared through Peers and used to fetch job inputs this node lacks. */
   peers?: string[];
   /** Address other nodes should use to reach this one. */
   publicUrl?: string;
+  /** Also serve frames on a raw TCP port (length-prefixed protobuf). */
+  tcpPort?: number;
+  /** Accept WebRTC data channels (signalled with POST /v1/webrtc). Pass an RTCPeerConnection implementation. */
+  webrtc?: { RTCPeerConnection: PeerConnectionCtor; iceServers?: { urls: string | string[] }[]; maxPeers?: number };
+  /** Join a Janus text room and serve frames from its participants. */
+  janus?: { url: string; room: number; RTCPeerConnection: PeerConnectionCtor; createRoom?: boolean; pin?: string };
 }
 
 const MAX_JSON = 4 * 1024 * 1024;
+const STATUS: Record<string, number> = {
+  unauthorized: 401,
+  forbidden: 403,
+  not_found: 404,
+  unknown_log: 404,
+  unknown_method: 404,
+  too_large: 413,
+  compute_disabled: 501,
+  storage_full: 507,
+  internal: 500,
+};
 
-class HttpError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message?: string,
-  ) {
-    super(message ?? code);
+const json = (v: unknown) => canonicalBytes(v);
+const parseJson = (b: Uint8Array, what: string): unknown => {
+  try {
+    return JSON.parse(fromUtf8(b));
+  } catch {
+    throw new MeshError("bad_json", what);
   }
-}
+};
 
 export class MeshNode {
   readonly blocks: FsBlockStore;
   readonly logs: FsLogStore;
   readonly nodeId: string;
   private server: Server | null = null;
+  private tcp: NetServer | null = null;
+  private janus: JanusRoom | null = null;
+  private channels = new Set<MessageChannel>();
+  private rtcPeers = 0;
   private peers: Set<string>;
   private storedBytes: number | null = null;
   url = "";
+  tcpAddress = "";
 
   constructor(readonly opts: NodeOptions) {
     this.blocks = new FsBlockStore(join(opts.dataDir, "blocks"));
@@ -60,54 +104,200 @@ export class MeshNode {
     this.peers = new Set(opts.peers ?? []);
   }
 
+  // ---------------------------------------------------------------- lifecycle
+
   async start(): Promise<string> {
     this.storedBytes = await this.blocks.size();
+    const host = this.opts.host ?? "127.0.0.1";
     this.server = createServer((req, res) => {
-      this.handle(req, res).catch((e) => this.fail(res, e));
+      this.handleHttp(req, res).catch((e) => this.fail(res, e));
     });
-    await new Promise<void>((resolve) => this.server!.listen(this.opts.port ?? 0, this.opts.host ?? "127.0.0.1", resolve));
+    this.server.on("upgrade", (req, socket, head) => {
+      if (new URL(req.url ?? "/", "http://node").pathname !== "/v1/ws") return void socket.destroy();
+      const conn = acceptWebSocket(req, socket, head, [WS_PROTOCOL]);
+      if (conn) this.serve(wsChannel(conn));
+    });
+    await new Promise<void>((resolve) => this.server!.listen(this.opts.port ?? 0, host, resolve));
     const addr = this.server.address() as AddressInfo;
-    const host = addr.family === "IPv6" ? `[${addr.address}]` : addr.address;
-    this.url = this.opts.publicUrl ?? `http://${host === "0.0.0.0" ? "127.0.0.1" : host}:${addr.port}`;
+    const h = addr.family === "IPv6" ? `[${addr.address}]` : addr.address === "0.0.0.0" ? "127.0.0.1" : addr.address;
+    this.url = this.opts.publicUrl ?? `http://${h}:${addr.port}`;
+    if (this.opts.tcpPort !== undefined) {
+      this.tcp = await listenTcp(this.opts.tcpPort, host, (c) => this.serve(c));
+      const t = this.tcp.address() as AddressInfo;
+      this.tcpAddress = `tcp://${h}:${t.port}`;
+    }
+    if (this.opts.janus) {
+      const j = this.opts.janus;
+      this.janus = await JanusRoom.join({ ...j, username: this.nodeId, display: `perqz-mesh ${this.nodeId}` });
+      this.janus.onPeer((_u, channel) => this.serve(channel));
+    }
     return this.url;
   }
 
   async stop(): Promise<void> {
+    for (const c of this.channels) c.close();
+    this.channels.clear();
+    await this.janus?.close().catch(() => undefined);
+    this.janus = null;
+    const t = this.tcp;
+    this.tcp = null;
+    if (t) await new Promise<void>((resolve) => t.close(() => resolve()));
     const s = this.server;
     this.server = null;
-    if (s) await new Promise<void>((resolve) => s.close(() => resolve()));
+    if (s) {
+      s.closeAllConnections?.();
+      await new Promise<void>((resolve) => s.close(() => resolve()));
+    }
   }
 
   addPeer(url: string) {
     if (url !== this.url) this.peers.add(url.replace(/\/+$/, ""));
   }
 
-  private allowed(key: string | null): boolean {
-    if (!key) return false;
-    const p = this.opts.publishers;
-    if (p === "any") return true;
-    return key === this.opts.identity.publicKey || (p ?? []).includes(key);
+  /** Serves mesh frames on any channel (used for WebSocket, TCP, WebRTC and Janus). */
+  serve(channel: MessageChannel) {
+    this.channels.add(channel);
+    channel.onClose(() => this.channels.delete(channel));
+    serveChannel(channel, this.rpc);
   }
 
-  private requirePublisher(req: IncomingMessage, path: string, body: Uint8Array): string {
-    const key = verifyRequest(req.headers, req.method ?? "GET", path, body);
-    if (!key) throw new HttpError(401, "unauthorized", "missing or invalid request signature");
-    if (!this.allowed(key)) throw new HttpError(403, "forbidden", "this key may not publish to this node");
-    return key;
+  // ---------------------------------------------------------------- operations (one set, every transport)
+
+  private requirePublisher(caller: string | null) {
+    if (!caller) throw new MeshError("unauthorized", "missing or invalid request signature");
+    const p = this.opts.publishers;
+    if (p === "any" || caller === this.opts.identity.publicKey || (p ?? []).includes(caller)) return;
+    throw new MeshError("forbidden", "this key may not publish to this node");
   }
+
+  info() {
+    return {
+      protocol: MESH_PROTOCOL_VERSION,
+      version: VERSION,
+      nodeId: this.nodeId,
+      publicKey: this.opts.identity.publicKey,
+      storage: true,
+      logs: true,
+      compute: !!this.opts.compute,
+      open: this.opts.publishers === "any",
+    };
+  }
+
+  async getBlock(cid: string): Promise<Uint8Array> {
+    if (!isCid(cid)) throw new MeshError("bad_cid");
+    const data = await this.blocks.get(cid);
+    if (!data) throw new MeshError("not_found", cid);
+    return data;
+  }
+
+  async putBlock(data: Uint8Array, expected: string | null, caller: string | null): Promise<string> {
+    this.requirePublisher(caller);
+    if (data.length > MAX_BLOCK_SIZE) throw new MeshError("too_large");
+    const max = this.opts.maxStorageBytes;
+    if (max !== undefined && (this.storedBytes ?? 0) + data.length > max) throw new MeshError("storage_full");
+    const fresh = !(expected && isCid(expected) && (await this.blocks.has(expected)));
+    const stored = await this.blocks.put(data);
+    if (expected && expected !== stored) {
+      if (fresh) await this.blocks.delete(stored);
+      throw new MeshError("bad_hash", "block does not match the expected cid");
+    }
+    if (fresh) this.storedBytes = (this.storedBytes ?? 0) + data.length;
+    return stored;
+  }
+
+  async challenge(cid: string, nonce: string): Promise<string> {
+    if (!isCid(cid) || typeof nonce !== "string" || nonce.length > 64) throw new MeshError("bad_challenge");
+    const answer = await respondToChallenge(this.blocks, { cid, nonce });
+    if (!answer) throw new MeshError("not_found", cid);
+    return answer;
+  }
+
+  async runJob(spec: unknown, caller: string | null) {
+    this.requirePublisher(caller);
+    if (!this.opts.compute) throw new MeshError("compute_disabled");
+    validateSpec(spec);
+    const source = {
+      get: async (cid: string) => {
+        const local = await this.blocks.get(cid);
+        if (local) return local;
+        const peers = [...this.peers];
+        if (!peers.length) return null;
+        const fetched = await new MeshClient({ peers }).getBlock(cid);
+        if (fetched) await this.blocks.put(fetched);
+        return fetched;
+      },
+    };
+    const { result } = await executeJob(spec, source, this.opts.identity, { sink: this.blocks, nodeMax: this.opts.maxJobLimits });
+    return result;
+  }
+
+  async registerLog(genesis: unknown, caller: string | null): Promise<string> {
+    this.requirePublisher(caller);
+    return this.logs.register(genesis as LogGenesis);
+  }
+
+  async getLog(id: string) {
+    const replica = await this.logs.get(id);
+    if (!replica) throw new MeshError("unknown_log", id);
+    return replica;
+  }
+
+  async appendEntries(id: string, entries: unknown): Promise<{ added: number; length: number }> {
+    if (!Array.isArray(entries) || entries.length > 1000) throw new MeshError("bad_entries");
+    const replica = await this.getLog(id);
+    const added = await this.logs.append(id, entries as LogEntry[]);
+    return { added, length: replica.entries.length };
+  }
+
+  /** Framed transports (protobuf messages from mesh.proto). */
+  readonly rpc: RpcHandler = async (method, r, caller): Promise<Msg> => {
+    switch (method) {
+      case "Info":
+        return this.info();
+      case "Peers":
+        return { peers: [...this.peers] };
+      case "GetBlock":
+        return { data: await this.getBlock(String(r.cid)) };
+      case "PutBlock":
+        return { cid: await this.putBlock(r.data as Uint8Array, (r.expectedCid as string) || null, caller) };
+      case "Challenge":
+        return { answer: await this.challenge(String(r.cid), String(r.nonce)) };
+      case "RunJob":
+        return { resultJson: json(await this.runJob(parseJson(r.specJson as Uint8Array, "specJson"), caller)) };
+      case "RegisterLog":
+        return { log: await this.registerLog(parseJson(r.genesisJson as Uint8Array, "genesisJson"), caller) };
+      case "GetLog": {
+        const rep = await this.getLog(String(r.log));
+        return { genesisJson: json(rep.genesis), length: rep.entries.length, headJson: rep.head ? json(rep.head) : new Uint8Array(0) };
+      }
+      case "GetEntries": {
+        const rep = await this.getLog(String(r.log));
+        return { entriesJson: rep.since(Number(r.since) || 0).slice(0, 1000).map(json) };
+      }
+      case "AppendEntries":
+        return this.appendEntries(
+          String(r.log),
+          (r.entriesJson as Uint8Array[]).map((b) => parseJson(b, "entriesJson")),
+        );
+      default:
+        throw new MeshError("unknown_method", method);
+    }
+  };
+
+  // ---------------------------------------------------------------- HTTP
 
   private async body(req: IncomingMessage, limit: number): Promise<Uint8Array> {
     const parts: Buffer[] = [];
     let size = 0;
     for await (const chunk of req) {
       size += (chunk as Buffer).length;
-      if (size > limit) throw new HttpError(413, "too_large");
+      if (size > limit) throw new MeshError("too_large");
       parts.push(chunk as Buffer);
     }
     return new Uint8Array(Buffer.concat(parts));
   }
 
-  private json(res: ServerResponse, status: number, value: unknown) {
+  private send(res: ServerResponse, status: number, value: unknown) {
     const b = utf8(JSON.stringify(value));
     res.writeHead(status, { "content-type": "application/json", "content-length": b.length });
     res.end(b);
@@ -115,50 +305,34 @@ export class MeshNode {
 
   private fail(res: ServerResponse, e: unknown) {
     if (res.headersSent) return void res.destroy();
-    if (e instanceof HttpError) return this.json(res, e.status, { error: e.code, message: e.message });
-    if (e instanceof MeshError) return this.json(res, 400, { error: e.code, message: e.message });
-    this.json(res, 500, { error: "internal" });
+    if (e instanceof MeshError) return this.send(res, STATUS[e.code] ?? 400, { error: e.code, message: e.message });
+    this.send(res, 500, { error: "internal" });
   }
 
-  private parse(body: Uint8Array): Record<string, unknown> {
-    try {
-      const v = JSON.parse(Buffer.from(body).toString("utf8"));
-      if (typeof v !== "object" || v === null) throw new Error();
-      return v;
-    } catch {
-      throw new HttpError(400, "bad_json");
-    }
+  private obj(b: Uint8Array): Record<string, unknown> {
+    const v = parseJson(b, "body");
+    if (typeof v !== "object" || v === null) throw new MeshError("bad_json");
+    return v as Record<string, unknown>;
   }
 
-  private async handle(req: IncomingMessage, res: ServerResponse) {
+  private async handleHttp(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? "/", "http://node");
     const path = url.pathname + url.search;
     const method = req.method ?? "GET";
     const seg = url.pathname.split("/").filter(Boolean);
-    if (seg[0] !== "v1") throw new HttpError(404, "not_found");
+    if (seg[0] !== "v1") throw new MeshError("not_found");
+    const caller = (body: Uint8Array) => verifyRequest(req.headers, method, path, body);
 
-    // GET /v1/info
     if (method === "GET" && seg[1] === "info" && seg.length === 2) {
-      return this.json(res, 200, {
-        protocol: MESH_PROTOCOL_VERSION,
-        version: VERSION,
-        nodeId: this.nodeId,
-        publicKey: this.opts.identity.publicKey,
-        capabilities: { storage: true, logs: true, compute: !!this.opts.compute },
-        open: this.opts.publishers === "any",
-      });
+      const i = this.info();
+      return this.send(res, 200, { ...i, capabilities: { storage: i.storage, logs: i.logs, compute: i.compute }, tcp: this.tcpAddress || undefined });
     }
-    // GET /v1/peers
-    if (method === "GET" && seg[1] === "peers" && seg.length === 2) {
-      return this.json(res, 200, { peers: [...this.peers] });
-    }
+    if (method === "GET" && seg[1] === "peers" && seg.length === 2) return this.send(res, 200, { peers: [...this.peers] });
 
     if (seg[1] === "blocks") {
       const cid = seg[2];
-      if ((method === "GET" || method === "HEAD") && cid) {
-        if (!isCid(cid)) throw new HttpError(400, "bad_cid");
-        const data = await this.blocks.get(cid);
-        if (!data) throw new HttpError(404, "not_found");
+      if ((method === "GET" || method === "HEAD") && cid && seg.length === 3) {
+        const data = await this.getBlock(cid);
         res.writeHead(200, {
           "content-type": "application/octet-stream",
           "content-length": data.length,
@@ -168,86 +342,59 @@ export class MeshNode {
       }
       if (method === "PUT" && !cid) {
         const data = await this.body(req, MAX_BLOCK_SIZE);
-        this.requirePublisher(req, path, data);
-        const max = this.opts.maxStorageBytes;
-        if (max !== undefined && (this.storedBytes ?? 0) + data.length > max) throw new HttpError(507, "storage_full");
-        const expected = url.searchParams.get("cid");
-        const fresh = !(expected && (await this.blocks.has(expected)));
-        const stored = await this.blocks.put(data);
-        if (expected && expected !== stored) {
-          await this.blocks.delete(stored);
-          throw new HttpError(400, "bad_hash", "block does not match the expected cid");
-        }
-        if (fresh) this.storedBytes = (this.storedBytes ?? 0) + data.length;
-        return this.json(res, 200, { cid: stored });
+        return this.send(res, 200, { cid: await this.putBlock(data, url.searchParams.get("cid"), caller(data)) });
       }
     }
-
-    // POST /v1/challenge {cid, nonce}
     if (method === "POST" && seg[1] === "challenge" && seg.length === 2) {
-      const b = this.parse(await this.body(req, 4096));
-      if (!isCid(b.cid) || typeof b.nonce !== "string") throw new HttpError(400, "bad_challenge");
-      const answer = await respondToChallenge(this.blocks, { cid: b.cid, nonce: b.nonce });
-      if (!answer) throw new HttpError(404, "not_found");
-      return this.json(res, 200, { answer });
+      const b = this.obj(await this.body(req, 4096));
+      return this.send(res, 200, { answer: await this.challenge(String(b.cid), String(b.nonce)) });
     }
-
-    // POST /v1/jobs {spec}
     if (method === "POST" && seg[1] === "jobs" && seg.length === 2) {
       const raw = await this.body(req, MAX_JSON);
-      this.requirePublisher(req, path, raw);
-      if (!this.opts.compute) throw new HttpError(501, "compute_disabled");
-      const spec = this.parse(raw).spec;
-      validateSpec(spec);
-      const source = {
-        get: async (cid: string) => {
-          const local = await this.blocks.get(cid);
-          if (local) return local;
-          const peers = [...this.peers];
-          if (!peers.length) return null;
-          const fetched = await new MeshClient({ peers }).getBlock(cid);
-          if (fetched) await this.blocks.put(fetched);
-          return fetched;
-        },
-      };
-      const { result } = await executeJob(spec, source, this.opts.identity, {
-        sink: this.blocks,
-        nodeMax: this.opts.maxJobLimits,
-      });
-      return this.json(res, 200, { result });
+      return this.send(res, 200, { result: await this.runJob(this.obj(raw).spec, caller(raw)) });
     }
-
+    if (method === "POST" && seg[1] === "webrtc" && seg.length === 2) {
+      const w = this.opts.webrtc;
+      if (!w) throw new MeshError("not_found", "webrtc is not enabled on this node");
+      if (this.rtcPeers >= (w.maxPeers ?? 64)) throw new MeshError("busy", "too many webrtc peers");
+      const offer = this.obj(await this.body(req, 64 * 1024)).offer;
+      if (typeof offer !== "string") throw new MeshError("bad_offer");
+      const pc = new w.RTCPeerConnection({ iceServers: w.iceServers });
+      this.rtcPeers++;
+      const { answer, channel } = await answerWebRtcOffer(pc, offer);
+      const giveUp = setTimeout(() => pc.close(), 30_000);
+      void channel.then((c) => {
+        clearTimeout(giveUp);
+        c.onClose(() => {
+          this.rtcPeers--;
+          pc.close();
+        });
+        this.serve(c);
+      });
+      return this.send(res, 200, { answer });
+    }
     if (seg[1] === "logs") {
-      // POST /v1/logs {genesis}
       if (method === "POST" && seg.length === 2) {
         const raw = await this.body(req, 16 * 1024);
-        this.requirePublisher(req, path, raw);
-        const id = await this.logs.register(this.parse(raw).genesis as never);
-        return this.json(res, 200, { log: id });
+        return this.send(res, 200, { log: await this.registerLog(this.obj(raw).genesis, caller(raw)) });
       }
       const id = seg[2];
-      if (!id) throw new HttpError(404, "not_found");
-      const replica = await this.logs.get(id);
-      if (!replica) throw new HttpError(404, "unknown_log");
-      // GET /v1/logs/:id
+      if (!id) throw new MeshError("not_found");
       if (method === "GET" && seg.length === 3) {
-        return this.json(res, 200, { genesis: replica.genesis, length: replica.entries.length, head: replica.head });
+        const rep = await this.getLog(id);
+        return this.send(res, 200, { genesis: rep.genesis, length: rep.entries.length, head: rep.head });
       }
       if (seg[3] === "entries" && seg.length === 4) {
-        // GET /v1/logs/:id/entries?since=N
         if (method === "GET") {
+          const rep = await this.getLog(id);
           const since = Math.max(0, Number(url.searchParams.get("since") ?? 0) || 0);
-          return this.json(res, 200, { entries: replica.since(since).slice(0, 1000) });
+          return this.send(res, 200, { entries: rep.since(since).slice(0, 1000) });
         }
-        // POST /v1/logs/:id/entries {entries}: entries prove themselves (writer signature + hash chain)
         if (method === "POST") {
-          const entries = this.parse(await this.body(req, MAX_JSON)).entries;
-          if (!Array.isArray(entries)) throw new HttpError(400, "bad_entries");
-          const added = await this.logs.append(id, entries as LogEntry[]);
-          return this.json(res, 200, { added, length: replica.entries.length });
+          return this.send(res, 200, await this.appendEntries(id, this.obj(await this.body(req, MAX_JSON)).entries));
         }
       }
     }
-    throw new HttpError(404, "not_found");
+    throw new MeshError("not_found");
   }
 }

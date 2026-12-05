@@ -44,7 +44,8 @@
     "@perqz/mesh-core": "0.1.0",
     "@perqz/mesh-storage": "0.1.0",
     "@perqz/mesh-compute": "0.1.0",
-    "@perqz/mesh-db": "0.1.0"
+    "@perqz/mesh-db": "0.1.0",
+    "@perqz/mesh-wire": "0.1.0"
   },
   "bin": {
     "perqz-mesh": "./dist/cli.js"

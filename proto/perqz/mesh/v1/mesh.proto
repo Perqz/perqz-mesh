@@ -1,0 +1,133 @@
+// Perqz Mesh wire protocol, version 1.
+//
+// Generate code for any language with protoc, buf or your language's protobuf tool.
+// Objects that are hashed or signed (job specs and results, log genesis and entries) travel as their exact
+// canonical-JSON bytes (fields ending in _json), so a signature made in one language verifies in every other.
+// See spec/PROTOCOL.md.
+syntax = "proto3";
+
+package perqz.mesh.v1;
+
+option go_package = "github.com/sankar2389/perqz-mesh/go/meshpb;meshpb";
+option java_package = "in.perqz.mesh.v1";
+option java_multiple_files = true;
+option csharp_namespace = "Perqz.Mesh.V1";
+
+// One unit on a stream or message transport (TCP, WebSocket, WebRTC data channel, Janus).
+// A request has response = false and a method; the answer reuses its id with response = true.
+message Frame {
+  uint64 id = 1;
+  string method = 2;   // "Info", "Peers", "GetBlock", ... (the rpc names of service Mesh)
+  bytes payload = 3;   // the request or response message, protobuf-encoded
+  Auth auth = 4;       // required on writes: PutBlock, RunJob, RegisterLog
+  Error error = 5;     // set on a failed response; payload is then empty
+  bool response = 6;
+}
+
+// ed25519 signature over "pm-req:1\n<METHOD>\n<path>\n<ts>\n<hex sha256 of body>".
+// Over frames: METHOD = "RPC", path = "/v1/rpc/<method>", body = payload.
+message Auth {
+  string key = 1;  // raw 32-byte public key, base64url
+  int64 ts = 2;    // unix milliseconds; refused when more than 5 minutes off
+  string sig = 3;  // base64url
+}
+
+message Error {
+  string code = 1;  // stable code, e.g. "not_found", "unauthorized", "bad_signature"
+  string message = 2;
+}
+
+message InfoRequest {}
+message InfoResponse {
+  uint32 protocol = 1;
+  string version = 2;
+  string node_id = 3;
+  string public_key = 4;
+  bool storage = 5;
+  bool logs = 6;
+  bool compute = 7;
+  bool open = 8;
+}
+
+message PeersRequest {}
+message PeersResponse {
+  repeated string peers = 1;
+}
+
+message GetBlockRequest {
+  string cid = 1;
+}
+message GetBlockResponse {
+  bytes data = 1;
+}
+
+message PutBlockRequest {
+  bytes data = 1;
+  string expected_cid = 2;  // optional; refused if the data hashes to something else
+}
+message PutBlockResponse {
+  string cid = 1;
+}
+
+message ChallengeRequest {
+  string cid = 1;
+  string nonce = 2;  // base64url, 16 random bytes
+}
+message ChallengeResponse {
+  string answer = 1;  // base64url sha256(nonce | block)
+}
+
+message RunJobRequest {
+  bytes spec_json = 1;
+}
+message RunJobResponse {
+  bytes result_json = 1;
+}
+
+message RegisterLogRequest {
+  bytes genesis_json = 1;
+}
+message RegisterLogResponse {
+  string log = 1;
+}
+
+message GetLogRequest {
+  string log = 1;
+}
+message GetLogResponse {
+  bytes genesis_json = 1;
+  uint64 length = 2;
+  bytes head_json = 3;  // empty when the log has no entries
+}
+
+message GetEntriesRequest {
+  string log = 1;
+  uint64 since = 2;  // number of entries to skip; at most 1000 are returned
+}
+message GetEntriesResponse {
+  repeated bytes entries_json = 1;
+}
+
+message AppendEntriesRequest {
+  string log = 1;
+  repeated bytes entries_json = 2;
+}
+message AppendEntriesResponse {
+  uint64 added = 1;
+  uint64 length = 2;
+}
+
+// The same operations are served over HTTP (spec/PROTOCOL.md §7), as Frames over TCP, WebSocket, WebRTC
+// and Janus (§8), and can be served as gRPC by any implementation that wants to.
+service Mesh {
+  rpc Info(InfoRequest) returns (InfoResponse);
+  rpc Peers(PeersRequest) returns (PeersResponse);
+  rpc GetBlock(GetBlockRequest) returns (GetBlockResponse);
+  rpc PutBlock(PutBlockRequest) returns (PutBlockResponse);
+  rpc Challenge(ChallengeRequest) returns (ChallengeResponse);
+  rpc RunJob(RunJobRequest) returns (RunJobResponse);
+  rpc RegisterLog(RegisterLogRequest) returns (RegisterLogResponse);
+  rpc GetLog(GetLogRequest) returns (GetLogResponse);
+  rpc GetEntries(GetEntriesRequest) returns (GetEntriesResponse);
+  rpc AppendEntries(AppendEntriesRequest) returns (AppendEntriesResponse);
+}

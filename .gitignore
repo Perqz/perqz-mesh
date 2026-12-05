@@ -4,3 +4,7 @@ dist/
 *.tgz
 mesh-data/
 .perqz-mesh/
+__pycache__/
+*.egg-info/
+python/dist/
+python/build/

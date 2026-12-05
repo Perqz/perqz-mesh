@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { b64url, fromB64url, nodeIdOf, randomKey } from "@perqz/mesh-core";
 import type { JobSpec } from "@perqz/mesh-compute";
+import type { PeerConnectionCtor } from "@perqz/mesh-wire";
 import { MeshClient } from "./client.js";
 import { defaultIdentityPath, loadOrCreateIdentity } from "./identityFile.js";
 import { MeshNode, VERSION } from "./server.js";
@@ -14,6 +15,8 @@ Usage:
   perqz-mesh node [--port 4737] [--host 127.0.0.1] [--data ./mesh-data]
                   [--publisher <publicKey>]... [--open] [--compute]
                   [--peer <url>]... [--public-url <url>] [--max-storage-mb <n>]
+                  [--tcp-port <n>] [--webrtc] [--janus <ws-url> --janus-room <n>]
+                  (--webrtc and --janus need: npm install -g node-datachannel)
   perqz-mesh put <file> --peer <url>... [--encrypt] [--replication 2]
   perqz-mesh get <root> --peer <url>... [--key <key>] [-o <out>]
   perqz-mesh run <module.wasm> <input-file> --peer <url>... [--nodes 3] [--quorum 2] [-o <out>]
@@ -25,7 +28,7 @@ Common: --identity <path> (default ${defaultIdentityPath()})
 type Args = { _: string[]; flags: Map<string, string[]> };
 function parse(argv: string[]): Args {
   const out: Args = { _: [], flags: new Map() };
-  const bool = new Set(["open", "compute", "encrypt", "help"]);
+  const bool = new Set(["open", "compute", "encrypt", "help", "webrtc"]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a.startsWith("--") || a === "-o") {
@@ -65,6 +68,15 @@ async function main() {
     case "node": {
       const publishers = one(args, "open") ? ("any" as const) : all(args, "publisher");
       const maxMb = one(args, "max-storage-mb");
+      const janusUrl = one(args, "janus");
+      let RTCPeerConnection: PeerConnectionCtor | undefined;
+      if (one(args, "webrtc") || janusUrl) {
+        try {
+          RTCPeerConnection = ((await import("node-datachannel/polyfill" as string)) as { RTCPeerConnection: PeerConnectionCtor }).RTCPeerConnection;
+        } catch {
+          throw new Error("--webrtc and --janus need a WebRTC implementation: npm install node-datachannel");
+        }
+      }
       const node = new MeshNode({
         dataDir: one(args, "data") ?? "./mesh-data",
         identity,
@@ -75,9 +87,14 @@ async function main() {
         peers: all(args, "peer"),
         publicUrl: one(args, "public-url"),
         maxStorageBytes: maxMb === undefined ? undefined : Number(maxMb) * 1024 * 1024,
+        tcpPort: one(args, "tcp-port") === undefined ? undefined : num(args, "tcp-port", 0),
+        webrtc: one(args, "webrtc") && RTCPeerConnection ? { RTCPeerConnection } : undefined,
+        janus: janusUrl && RTCPeerConnection ? { url: janusUrl, room: num(args, "janus-room", 1234), RTCPeerConnection } : undefined,
       });
       const url = await node.start();
-      console.log(`perqz-mesh node ${node.nodeId} listening on ${url}`);
+      console.log(`perqz-mesh node ${node.nodeId} listening on ${url} (WebSocket ${url.replace("http", "ws")}/v1/ws)`);
+      if (node.tcpAddress) console.log(`frames over TCP: ${node.tcpAddress}`);
+      if (janusUrl) console.log(`joined Janus room ${num(args, "janus-room", 1234)} at ${janusUrl} as ${node.nodeId}`);
       console.log(`public key: ${identity.publicKey}`);
       if (publishers === "any") console.warn("warning: --open lets anyone store data here; use it only on a private network");
       const stop = () => node.stop().then(() => process.exit(0));

@@ -1,7 +1,26 @@
 # Perqz Mesh
 
-An open library for running storage, compute and database replicas across many machines, written in TypeScript
-for Node.js, with no runtime dependencies beyond Node itself.
+An open protocol and set of libraries for running storage, compute and database replicas across many machines.
+One wire protocol ([spec](spec/PROTOCOL.md), [protobuf schema](proto/perqz/mesh/v1/mesh.proto), shared
+[test vectors](spec/vectors.json)) over HTTP, TCP, WebSocket, WebRTC data channels and Janus, with native
+libraries for TypeScript/JavaScript, Python and Go. Any other language can join through the protobuf schema
+and the HTTP API.
+
+| Language                | Package                                     | Status                                                                    |
+| ----------------------- | ------------------------------------------- | ------------------------------------------------------------------------- |
+| TypeScript / JavaScript | `@perqz/mesh` (npm)                         | Reference: node, client, CLI, every transport                            |
+| Python 3.9+             | `perqz-mesh` (PyPI)                          | Core, files, proofs, logs, protobuf frames; HTTP and TCP clients         |
+| Go 1.21+                | `github.com/sankar2389/perqz-mesh/go`        | Core, files, proofs, logs, protobuf frames; HTTP and TCP clients         |
+| Any language            | `proto/perqz/mesh/v1/mesh.proto` + HTTP API  | Generate code with protoc/buf; check yourself against `spec/vectors.json` |
+
+| Transport                 | How                                                                                     |
+| ------------------------- | --------------------------------------------------------------------------------------- |
+| HTTP                      | JSON + raw blocks, signed headers (`/v1/...`)                                           |
+| TCP                       | protobuf `Frame`s with a varint length prefix (`--tcp-port`)                           |
+| WebSocket                 | `/v1/ws`, subprotocol `perqz-mesh.v1`, one binary message per frame                     |
+| WebRTC data channel       | `POST /v1/webrtc` signalling; works from browsers and from Node with `node-datachannel` |
+| Janus (textroom)          | nodes and clients join a Janus room and relay frames through it (`--janus`)            |
+| gRPC                      | `service Mesh` in the schema; optional for implementations                             |
 
 - **Storage:** files are split into chunks addressed by their SHA-256 hash, written to several nodes, and checked
   on every read. Encrypt them before they leave your machine and nodes only ever hold ciphertext. Spot-check
@@ -23,7 +42,12 @@ npm install -g @perqz/mesh-node  # the perqz-mesh command
 ```
 
 Or pick parts: `@perqz/mesh-core`, `@perqz/mesh-storage`, `@perqz/mesh-compute`, `@perqz/mesh-db`,
-`@perqz/mesh-node`. Node.js 20 or later.
+`@perqz/mesh-wire` (protobuf frames and transports), `@perqz/mesh-node`. Node.js 20 or later.
+
+```sh
+pip install perqz-mesh                          # Python
+go get github.com/sankar2389/perqz-mesh/go      # Go
+```
 
 ## Try it in two minutes
 
@@ -85,6 +109,10 @@ See [examples/quickstart.mjs](examples/quickstart.mjs) for a runnable version th
 
 ### What it does not do (yet)
 
+- **Not every transport is in every language yet.** Python and Go speak HTTP and TCP frames; WebSocket,
+  WebRTC and Janus are in the TypeScript library (browsers included through the standard WebSocket and
+  RTCDataChannel adapters, but the TypeScript core still needs Node's crypto; a browser build is on the
+  roadmap). The Janus adapter is tested against a protocol-level stand-in, not yet a real Janus server.
 - **No automatic peer discovery or DHT.** Nodes know each other from `--peer` lists and `/v1/peers`.
 - **Live databases are not peer-to-peer.** There is one writer per database, run by you or an operator you trust;
   other nodes keep encrypted copies. This is deliberate: business and personal data needs a known party
@@ -99,8 +127,10 @@ See [examples/quickstart.mjs](examples/quickstart.mjs) for a runnable version th
 1. Peer discovery (a DHT over the existing HTTP API) and automatic re-replication when nodes drop out.
 2. Storage deals: nodes commit to holding blocks for a period, checked by scheduled proofs.
 3. Log snapshots and compaction; multiple readers with per-reader keys.
-4. Browser client and gateway mode (serve files over HTTPS from the mesh).
-5. More job runtimes (WASI with no host access, GPU jobs) with known-answer checks.
+4. Browser build (WebCrypto) and gateway mode (serve files over HTTPS from the mesh).
+5. Native libraries for Rust, Java/Kotlin, C#/.NET, Swift and PHP against the same vectors; WebSocket and
+   WebRTC in the Python and Go libraries.
+6. More job runtimes (WASI with no host access, GPU jobs) with known-answer checks.
 
 ## Security
 
