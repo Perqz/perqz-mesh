@@ -1,0 +1,18 @@
+{
+  "name": "@perqz/mesh-storage",
+  "version": "0.1.0",
+  "description": "Perqz Mesh storage: block stores, files split into content-addressed chunks, storage proofs.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "files": ["dist", "!dist/**/*.test.*", "README.md", "LICENSE"],
+  "engines": { "node": ">=20" },
+  "repository": { "type": "git", "url": "git+https://github.com/sankar2389/perqz-mesh.git", "directory": "packages/storage" },
+  "homepage": "https://github.com/sankar2389/perqz-mesh#readme",
+  "bugs": "https://github.com/sankar2389/perqz-mesh/issues",
+  "keywords": ["decentralized", "content-addressed", "p2p", "storage", "compute", "wasm", "perqz-mesh"],
+  "publishConfig": { "access": "public" },
+  "dependencies": { "@perqz/mesh-core": "0.1.0" }
+}

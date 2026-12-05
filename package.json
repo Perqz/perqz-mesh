@@ -1,0 +1,27 @@
+{
+  "name": "perqz-mesh-monorepo",
+  "private": true,
+  "description": "Perqz Mesh: an open library for content-addressed storage, checked compute and encrypted database replicas across many nodes.",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "packages/core",
+    "packages/storage",
+    "packages/compute",
+    "packages/db",
+    "packages/node",
+    "packages/mesh"
+  ],
+  "scripts": {
+    "build": "tsc -b packages/mesh packages/node",
+    "clean": "tsc -b --clean packages/mesh packages/node",
+    "test": "npm run build && node scripts/test.mjs",
+    "pack:check": "npm pack --dry-run --workspaces"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "typescript": "^5.6.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
