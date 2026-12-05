@@ -3,7 +3,7 @@
 An open protocol and set of libraries for running storage, compute and database replicas across many machines.
 One wire protocol ([spec](spec/PROTOCOL.md), [protobuf schema](proto/perqz/mesh/v1/mesh.proto), shared
 [test vectors](spec/vectors.json)) over HTTP, TCP, WebSocket, WebRTC data channels and Janus, with native
-libraries for TypeScript/JavaScript, Python and Go. Any other language can join through the protobuf schema
+libraries for TypeScript/JavaScript, Python, Go, Rust, Java/Kotlin, C#/.NET and Swift. Any other language can join through the protobuf schema
 and the HTTP API.
 
 | Language                | Package                                     | Status                                                                    |
@@ -11,6 +11,10 @@ and the HTTP API.
 | TypeScript / JavaScript | `@perqz/mesh` (npm)                         | Reference: node, client, CLI, every transport                            |
 | Python 3.9+             | `perqz-mesh` (PyPI)                          | Core, files, proofs, logs, protobuf frames; HTTP and TCP clients         |
 | Go 1.21+                | `github.com/sankar2389/perqz-mesh/go`        | Core, files, proofs, logs, protobuf frames; HTTP and TCP clients         |
+| Rust 1.70+              | `perqz-mesh` (crate, `rust/`)                | Core, files, proofs, logs, protobuf frames; HTTP and TCP clients         |
+| Java 17+ / Kotlin       | `in.perqz:perqz-mesh` (`java/`)              | Same; no dependencies; Android API 33+                                   |
+| C# / .NET 8             | `Perqz.Mesh` (NuGet, `csharp/`)              | Same; BouncyCastle for Ed25519; ASP.NET, MAUI, console                   |
+| Swift 5.9+              | `PerqzMesh` (SwiftPM, `swift/`)              | Same; iOS, macOS, tvOS, watchOS, Linux                                   |
 | Any language            | `proto/perqz/mesh/v1/mesh.proto` + HTTP API  | Generate code with protoc/buf; check yourself against `spec/vectors.json` |
 
 | Transport                 | How                                                                                     |
@@ -47,6 +51,7 @@ Or pick parts: `@perqz/mesh-core`, `@perqz/mesh-storage`, `@perqz/mesh-compute`,
 ```sh
 pip install perqz-mesh                          # Python
 go get github.com/sankar2389/perqz-mesh/go      # Go
+# Rust, Java, C# and Swift: see rust/, java/, csharp/ and swift/ (not yet on crates.io, Maven Central, NuGet)
 ```
 
 ## Try it in two minutes
@@ -109,7 +114,7 @@ See [examples/quickstart.mjs](examples/quickstart.mjs) for a runnable version th
 
 ### What it does not do (yet)
 
-- **Not every transport is in every language yet.** Python and Go speak HTTP and TCP frames; WebSocket,
+- **Not every transport is in every language yet.** Python, Go, Rust, Java, C# and Swift speak HTTP and TCP frames; WebSocket,
   WebRTC and Janus are in the TypeScript library (browsers included through the standard WebSocket and
   RTCDataChannel adapters, but the TypeScript core still needs Node's crypto; a browser build is on the
   roadmap). The Janus adapter is tested against a protocol-level stand-in, not yet a real Janus server.
@@ -128,8 +133,8 @@ See [examples/quickstart.mjs](examples/quickstart.mjs) for a runnable version th
 2. Storage deals: nodes commit to holding blocks for a period, checked by scheduled proofs.
 3. Log snapshots and compaction; multiple readers with per-reader keys.
 4. Browser build (WebCrypto) and gateway mode (serve files over HTTPS from the mesh).
-5. Native libraries for Rust, Java/Kotlin, C#/.NET, Swift and PHP against the same vectors; WebSocket and
-   WebRTC in the Python and Go libraries.
+5. A PHP library; WebSocket and WebRTC in the non-TypeScript libraries; publishing to crates.io, Maven Central
+   and NuGet.
 6. More job runtimes (WASI with no host access, GPU jobs) with known-answer checks.
 
 ## Security

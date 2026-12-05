@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Native libraries for Rust (`rust/`), Java/Kotlin (`java/`), C#/.NET (`csharp/`) and Swift (`swift/`): core,
+  files, storage proofs, encrypted logs, protobuf frames, HTTP and TCP clients. Each passes `spec/vectors.json`
+  and a live interop test against the TypeScript node.
+
 ## 0.1.0
 
 First public release.

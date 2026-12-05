@@ -1,0 +1,23 @@
+[package]
+name = "perqz-mesh"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+description = "Perqz Mesh for Rust: content-addressed storage, signed encrypted logs and the mesh wire protocol (HTTP and TCP frames)."
+license = "Apache-2.0"
+repository = "https://github.com/sankar2389/perqz-mesh"
+homepage = "https://github.com/sankar2389/perqz-mesh"
+readme = "README.md"
+keywords = ["decentralized", "content-addressed", "p2p", "protobuf", "storage"]
+categories = ["cryptography", "network-programming"]
+
+[dependencies]
+sha2 = "0.10"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+aes-gcm = "0.10"
+base64 = "0.22"
+data-encoding = "2"
+serde_json = "1"
+rand = "0.8"
+hex = "0.4"
+ureq = "2"
