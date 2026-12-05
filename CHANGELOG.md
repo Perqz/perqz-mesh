@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `@perqz/mesh-web`: a browser build on Web Crypto, `fetch` and `WebSocket`, zero dependencies and no Node.
+  Core, files, storage proofs, encrypted logs, the protobuf frame codec, a fetch client and a WebSocket client.
+  Async API; byte-identical to the Node core (checked against `spec/vectors.json` and a live node).
+
 - Native libraries for Rust (`rust/`), Java/Kotlin (`java/`), C#/.NET (`csharp/`) and Swift (`swift/`): core,
   files, storage proofs, encrypted logs, protobuf frames, HTTP and TCP clients. Each passes `spec/vectors.json`
   and a live interop test against the TypeScript node.

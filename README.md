@@ -3,12 +3,13 @@
 An open protocol and set of libraries for running storage, compute and database replicas across many machines.
 One wire protocol ([spec](spec/PROTOCOL.md), [protobuf schema](proto/perqz/mesh/v1/mesh.proto), shared
 [test vectors](spec/vectors.json)) over HTTP, TCP, WebSocket, WebRTC data channels and Janus, with native
-libraries for TypeScript/JavaScript, Python, Go, Rust, Java/Kotlin, C#/.NET and Swift. Any other language can join through the protobuf schema
+libraries for TypeScript/JavaScript (Node and browser), Python, Go, Rust, Java/Kotlin, C#/.NET and Swift. Any other language can join through the protobuf schema
 and the HTTP API.
 
 | Language                | Package                                     | Status                                                                    |
 | ----------------------- | ------------------------------------------- | ------------------------------------------------------------------------- |
 | TypeScript / JavaScript | `@perqz/mesh` (npm)                         | Reference: node, client, CLI, every transport                            |
+| Browser (Web Crypto)    | `@perqz/mesh-web` (npm)                      | Core, files, proofs, logs, protobuf frames; fetch + WebSocket clients    |
 | Python 3.9+             | `perqz-mesh` (PyPI)                          | Core, files, proofs, logs, protobuf frames; HTTP and TCP clients         |
 | Go 1.21+                | `github.com/sankar2389/perqz-mesh/go`        | Core, files, proofs, logs, protobuf frames; HTTP and TCP clients         |
 | Rust 1.70+              | `perqz-mesh` (crate, `rust/`)                | Core, files, proofs, logs, protobuf frames; HTTP and TCP clients         |
@@ -43,6 +44,7 @@ change before 1.0. Nodes find each other through a list you give them; see [Road
 ```sh
 npm install @perqz/mesh          # everything
 npm install -g @perqz/mesh-node  # the perqz-mesh command
+npm install @perqz/mesh-web       # browser build (Web Crypto, fetch, WebSocket)
 ```
 
 Or pick parts: `@perqz/mesh-core`, `@perqz/mesh-storage`, `@perqz/mesh-compute`, `@perqz/mesh-db`,
@@ -141,7 +143,7 @@ See [examples/quickstart.mjs](examples/quickstart.mjs) for a runnable version th
 1. Peer discovery (a DHT over the existing HTTP API) and automatic re-replication when nodes drop out.
 2. Storage deals: nodes commit to holding blocks for a period, checked by scheduled proofs.
 3. Log snapshots and compaction; multiple readers with per-reader keys.
-4. Browser build (WebCrypto) and gateway mode (serve files over HTTPS from the mesh).
+4. Gateway mode (serve files over HTTPS from the mesh) and WebRTC/Janus in the browser build.
 5. A PHP library; WebSocket and WebRTC in the non-TypeScript libraries; publishing to crates.io, Maven Central
    and NuGet.
 6. More job runtimes (WASI with no host access, GPU jobs) with known-answer checks.

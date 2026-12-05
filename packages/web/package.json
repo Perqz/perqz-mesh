@@ -1,0 +1,18 @@
+{
+  "name": "@perqz/mesh-web",
+  "version": "0.1.0",
+  "description": "Perqz Mesh for the browser: content-addressed storage, encrypted logs and node clients on Web Crypto, fetch and WebSocket. Zero dependencies.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "sideEffects": false,
+  "files": ["dist", "!dist/**/*.test.*", "README.md", "LICENSE"],
+  "repository": { "type": "git", "url": "git+https://github.com/sankar2389/perqz-mesh.git", "directory": "packages/web" },
+  "homepage": "https://github.com/sankar2389/perqz-mesh#readme",
+  "bugs": "https://github.com/sankar2389/perqz-mesh/issues",
+  "keywords": ["decentralized", "content-addressed", "p2p", "storage", "browser", "webcrypto", "perqz-mesh"],
+  "publishConfig": { "access": "public" },
+  "dependencies": {}
+}

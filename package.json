@@ -6,6 +6,7 @@
   "workspaces": [
     "packages/core",
     "packages/wire",
+    "packages/web",
     "packages/storage",
     "packages/compute",
     "packages/db",
@@ -13,8 +14,8 @@
     "packages/mesh"
   ],
   "scripts": {
-    "build": "tsc -b packages/mesh packages/node",
-    "clean": "tsc -b --clean packages/mesh packages/node",
+    "build": "tsc -b packages/mesh packages/node packages/web",
+    "clean": "tsc -b --clean packages/mesh packages/node packages/web",
     "test": "npm run build && node scripts/test.mjs",
     "pack:check": "npm pack --dry-run --workspaces"
   },

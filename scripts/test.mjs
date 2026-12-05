@@ -11,6 +11,12 @@ for (const pkg of readdirSync("packages")) {
   } catch {
     /* not built */
   }
+  const testDir = join("packages", pkg, "test");
+  try {
+    for (const f of readdirSync(testDir)) if (f.endsWith(".test.mjs")) files.push(join(testDir, f));
+  } catch {
+    /* no plain-js tests */
+  }
 }
 if (!files.length) {
   console.error("no compiled tests found; run npm run build first");

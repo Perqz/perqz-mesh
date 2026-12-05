@@ -44,6 +44,17 @@ jobs:
           go-version: "1.22"
       - run: npm ci && npm run build
       - run: cd go && go vet ./... && go test -v ./...
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm run build
+      - name: web build against a live node (HTTP + WebSocket)
+        run: |
+          PM_LIVE_HOST_HTTP=http://127.0.0.1:4931 scripts/live-node.sh             bash -c 'PM_LIVE_SEED=$PM_LIVE_SEED PM_LIVE_HTTP=http://127.0.0.1:4931 PM_LIVE_WS=ws://127.0.0.1:4931 node --test packages/web/test/live.test.mjs'
   rust:
     runs-on: ubuntu-latest
     env:
