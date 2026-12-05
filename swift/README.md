@@ -8,7 +8,7 @@ encrypted single-writer logs, the protobuf frame codec, and clients over HTTP (U
 (POSIX sockets). Client calls block, so run them off the main thread.
 
 ```swift
-.package(url: "https://github.com/sankar2389/perqz-mesh.git", from: "0.1.0") // Package.swift lives in swift/; see note
+.package(url: "https://github.com/sankar2389/perqz-mesh.git", branch: "main") // then depend on "PerqzMesh"
 ```
 
 ```swift
@@ -22,12 +22,9 @@ let back = try Files.read(mesh, file.root, key: key)
 Signatures: Apple CryptoKit signs with added randomness, so signatures differ from other languages byte for
 byte but verify everywhere. The exact-signature vectors are checked on Linux only.
 
-Note: SwiftPM expects `Package.swift` at a repository root. Until a mirror repo exists, depend on it as a local
-package (`.package(path: "…/perqz-mesh/swift")`).
-
 ## Test
 
 ```sh
-swift test
+swift test   # from the repository root (Package.swift lives there)
 # live node: from the repo root, scripts/live-node.sh with PM_LIVE_HOST_HTTP/PM_LIVE_HOST_TCP set to 127.0.0.1
 ```

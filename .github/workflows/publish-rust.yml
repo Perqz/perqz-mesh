@@ -1,0 +1,15 @@
+name: publish-rust
+# Publishes the Rust crate to crates.io on tags like rust-v0.1.0. Needs the CARGO_REGISTRY_TOKEN repository secret.
+on:
+  push:
+    tags: ["rust-v*"]
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd rust && cargo test --test vectors && cargo publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}

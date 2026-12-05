@@ -8,3 +8,5 @@ __pycache__/
 *.egg-info/
 python/dist/
 python/build/
+.build/
+.swiftpm/

@@ -105,4 +105,4 @@ jobs:
         with:
           node-version: 20
       - run: npm ci && npm run build
-      - run: scripts/live-node.sh bash -c 'cd swift && swift test'
+      - run: scripts/live-node.sh swift test

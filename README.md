@@ -14,7 +14,7 @@ and the HTTP API.
 | Rust 1.70+              | `perqz-mesh` (crate, `rust/`)                | Core, files, proofs, logs, protobuf frames; HTTP and TCP clients         |
 | Java 17+ / Kotlin       | `in.perqz:perqz-mesh` (`java/`)              | Same; no dependencies; Android API 33+                                   |
 | C# / .NET 8             | `Perqz.Mesh` (NuGet, `csharp/`)              | Same; BouncyCastle for Ed25519; ASP.NET, MAUI, console                   |
-| Swift 5.9+              | `PerqzMesh` (SwiftPM, `swift/`)              | Same; iOS, macOS, tvOS, watchOS, Linux                                   |
+| Swift 5.9+              | `PerqzMesh` (SwiftPM, repo URL)              | Same; iOS, macOS, tvOS, watchOS, Linux                                   |
 | Any language            | `proto/perqz/mesh/v1/mesh.proto` + HTTP API  | Generate code with protoc/buf; check yourself against `spec/vectors.json` |
 
 | Transport                 | How                                                                                     |
@@ -51,7 +51,16 @@ Or pick parts: `@perqz/mesh-core`, `@perqz/mesh-storage`, `@perqz/mesh-compute`,
 ```sh
 pip install perqz-mesh                          # Python
 go get github.com/sankar2389/perqz-mesh/go      # Go
-# Rust, Java, C# and Swift: see rust/, java/, csharp/ and swift/ (not yet on crates.io, Maven Central, NuGet)
+```
+
+Straight from GitHub, before the registry releases:
+
+```text
+Rust    Cargo.toml:  perqz-mesh = { git = "https://github.com/sankar2389/perqz-mesh" }
+Swift   Package.swift: .package(url: "https://github.com/sankar2389/perqz-mesh.git", branch: "main")
+Java    JitPack repo https://jitpack.io, dependency com.github.sankar2389:perqz-mesh:main-SNAPSHOT
+C#      reference csharp/src/PerqzMesh/PerqzMesh.csproj (NuGet package Perqz.Mesh after the first release)
+Python  pip install "git+https://github.com/sankar2389/perqz-mesh#subdirectory=python"
 ```
 
 ## Try it in two minutes

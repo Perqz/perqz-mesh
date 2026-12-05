@@ -1,0 +1,6 @@
+# Lets Java/Kotlin projects depend on the library straight from GitHub through JitPack
+# (com.github.sankar2389:perqz-mesh:<tag or commit>) until it is on Maven Central.
+jdk:
+  - openjdk17
+install:
+  - cd java && mvn -B -q install -DskipTests
