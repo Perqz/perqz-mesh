@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Log snapshots and compaction (`@perqz/mesh-db`): `createSnapshot` / `MeshDatabase.snapshot()` seal the
+  materialized state at a point in the chain into a writer-signed, anchored `LogSnapshot`, so a replica or reader
+  can rebuild with `materializeFrom(genesis, snapshot, laterEntries)` instead of replaying from genesis — the fix
+  for very long logs. `compact(entries, snapshot)` splits entries into the ones that can be dropped and the ones
+  to keep. The state stays sealed (replicas still hold only ciphertext) and the snapshot is anchored to the id of
+  the entry at its seq, so it cannot be grafted onto another chain. (Borrowed from OrbitDB's snapshots.)
+
 - Offline write outbox (`@perqz/mesh-db`): `Outbox` buffers log appends and pushes them to replicas in order;
   when the push fails (offline) they stay queued and go out on the next `flush()`. An optional `OutboxStore`
   persists the queue so writes made offline survive a restart. Re-pushing is safe because `AppendEntries` is
