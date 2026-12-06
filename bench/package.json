@@ -1,0 +1,14 @@
+{
+  "name": "perqz-mesh-bench",
+  "private": true,
+  "type": "module",
+  "description": "Capability matrix and microbenchmarks: Perqz Mesh vs GunDB vs OrbitDB.",
+  "scripts": {
+    "bench": "node run.mjs"
+  },
+  "optionalDependencies": {
+    "gun": "^0.2020.1240",
+    "@orbitdb/core": "^2.4.3",
+    "helia": "^5.1.0"
+  }
+}

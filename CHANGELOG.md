@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Benchmark (`bench/`): a capability matrix and runnable microbenchmarks comparing Perqz Mesh with GunDB and
+  OrbitDB across write→remote-read latency, throughput, bytes-on-wire, cold-start sync and offline-reconnect
+  convergence. Perqz Mesh always runs; the Gun and OrbitDB adapters run only if their (optional) packages are
+  installed and are otherwise skipped. See `bench/README.md`.
+
 - Optional multi-writer (CRDT) logs (`@perqz/mesh-db`): a conflict-free variant for datasets several devices or
   people write to at once (a shared cart, a collaborative list). It is additive — the single-writer log is
   unchanged and stays the default. The set of writers is fixed in the genesis, each writer keeps its own

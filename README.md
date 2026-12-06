@@ -146,11 +146,18 @@ See [examples/quickstart.mjs](examples/quickstart.mjs) for a runnable version th
 
 1. A routed DHT (Kademlia over the existing HTTP API) on top of the gossip membership, for very large meshes.
 2. Storage deals: nodes commit to holding blocks for a period, checked by scheduled proofs.
-3. Log snapshots and compaction; multiple readers with per-reader keys.
+3. Multiple readers with per-reader keys. (Log snapshots and compaction, and optional multi-writer CRDT logs,
+   are now in `@perqz/mesh-db` — see the changelog.)
 4. Gateway mode (serve files over HTTPS from the mesh) and WebRTC/Janus in the browser build.
 5. A PHP library; WebSocket and WebRTC in the non-TypeScript libraries; publishing to crates.io, Maven Central
    and NuGet.
 6. More job runtimes (WASI with no host access, GPU jobs) with known-answer checks.
+
+## How it compares
+
+A capability matrix and runnable microbenchmarks against GunDB and OrbitDB live in [`bench/`](bench/README.md).
+Mesh borrows offline-first sync and live subscriptions from GunDB, and snapshots and CRDT merge from OrbitDB,
+while keeping the relay **untrusted** — every entry is sealed, so a node stores and serves logs it can never read.
 
 ## Security
 

@@ -10,3 +10,5 @@ python/dist/
 python/build/
 .build/
 .swiftpm/
+bench/results.json
+bench/package-lock.json
