@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Offline write outbox (`@perqz/mesh-db`): `Outbox` buffers log appends and pushes them to replicas in order;
+  when the push fails (offline) they stay queued and go out on the next `flush()`. An optional `OutboxStore`
+  persists the queue so writes made offline survive a restart. Re-pushing is safe because `AppendEntries` is
+  idempotent. Wire it to `MeshDatabase` via `onEntry`. (Borrowed from GunDB's offline-first sync.)
+
 - Real-time log subscriptions (`@perqz/mesh-wire`): a `Subscribe` method streams a log's entries — the first
   reply catches up from `since`, then the node pushes each new batch as the log grows, so clients get live
   updates instead of polling `GetEntries`. `RpcClient.subscribe(...)` returns a handle with `close()`;
