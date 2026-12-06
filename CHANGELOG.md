@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Optional multi-writer (CRDT) logs (`@perqz/mesh-db`): a conflict-free variant for datasets several devices or
+  people write to at once (a shared cart, a collaborative list). It is additive — the single-writer log is
+  unchanged and stays the default. The set of writers is fixed in the genesis, each writer keeps its own
+  tamper-evident hash-chain, all writers seal with the same key (the relay still holds only ciphertext), and the
+  merged state is a last-writer-wins register resolved by the deterministic stamp `(ts, writer, seq)`, so every
+  replica converges to the same state regardless of the order entries arrive in. New `MultiLogGenesis`,
+  `createMultiLog`, `MultiLogWriter`, `MultiLogReplica` (per-writer fork detection), `materializeMulti`,
+  `checkMultiEntry`. (Borrowed from GunDB's and OrbitDB's CRDT merge; kept opt-in so the single-writer total order
+  and strong tamper-evidence remain the default.)
+
 - Log snapshots and compaction (`@perqz/mesh-db`): `createSnapshot` / `MeshDatabase.snapshot()` seal the
   materialized state at a point in the chain into a writer-signed, anchored `LogSnapshot`, so a replica or reader
   can rebuild with `materializeFrom(genesis, snapshot, laterEntries)` instead of replaying from genesis — the fix
