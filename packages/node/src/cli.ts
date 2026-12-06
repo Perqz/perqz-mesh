@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { b64url, fromB64url, nodeIdOf, randomKey } from "@perqz/mesh-core";
 import type { JobSpec } from "@perqz/mesh-compute";
-import type { PeerConnectionCtor } from "@perqz/mesh-wire";
+import { connectMqtt, type MqttClientLike, mqttPresenceTopic, type PeerConnectionCtor } from "@perqz/mesh-wire";
 import { MeshClient } from "./client.js";
 import { defaultIdentityPath, loadOrCreateIdentity } from "./identityFile.js";
 import { MeshNode, VERSION } from "./server.js";
@@ -16,8 +16,9 @@ Usage:
                   [--publisher <publicKey>]... [--open] [--compute]
                   [--peer <url>]... [--public-url <url>] [--max-storage-mb <n>]
                   [--tcp-port <n>] [--webrtc] [--janus <ws-url> --janus-room <n>]
+                  [--mqtt <broker-url> [--mqtt-room <name>]]
                   [--discover] [--replicate [--replication-factor <n>]]
-                  (--webrtc and --janus need: npm install -g node-datachannel)
+                  (--webrtc and --janus need: npm install -g node-datachannel; --mqtt needs: npm install mqtt)
   perqz-mesh put <file> --peer <url>... [--encrypt] [--replication 2]
   perqz-mesh get <root> --peer <url>... [--key <key>] [-o <out>]
   perqz-mesh run <module.wasm> <input-file> --peer <url>... [--nodes 3] [--quorum 2] [-o <out>]
@@ -78,6 +79,16 @@ async function main() {
           throw new Error("--webrtc and --janus need a WebRTC implementation: npm install node-datachannel");
         }
       }
+      const mqttUrl = one(args, "mqtt");
+      let mqtt: { client: MqttClientLike; room: string } | undefined;
+      if (mqttUrl) {
+        const room = one(args, "mqtt-room") ?? "default";
+        const nodeId = nodeIdOf(identity.publicKey);
+        const client = await connectMqtt(mqttUrl, {
+          will: { topic: mqttPresenceTopic(room, nodeId), payload: new Uint8Array(0), retain: true },
+        });
+        mqtt = { client, room };
+      }
       const node = new MeshNode({
         dataDir: one(args, "data") ?? "./mesh-data",
         identity,
@@ -91,6 +102,7 @@ async function main() {
         tcpPort: one(args, "tcp-port") === undefined ? undefined : num(args, "tcp-port", 0),
         webrtc: one(args, "webrtc") && RTCPeerConnection ? { RTCPeerConnection } : undefined,
         janus: janusUrl && RTCPeerConnection ? { url: janusUrl, room: num(args, "janus-room", 1234), RTCPeerConnection } : undefined,
+        mqtt,
         discovery: one(args, "discover") ? true : undefined,
         replication: one(args, "replicate") ? { factor: num(args, "replication-factor", 3) } : undefined,
       });
@@ -98,6 +110,7 @@ async function main() {
       console.log(`perqz-mesh node ${node.nodeId} listening on ${url} (WebSocket ${url.replace("http", "ws")}/v1/ws)`);
       if (node.tcpAddress) console.log(`frames over TCP: ${node.tcpAddress}`);
       if (janusUrl) console.log(`joined Janus room ${num(args, "janus-room", 1234)} at ${janusUrl} as ${node.nodeId}`);
+      if (mqttUrl) console.log(`joined MQTT room "${mqtt!.room}" at ${mqttUrl} as ${node.nodeId}`);
       if (one(args, "discover")) console.log("gossip discovery on");
       if (one(args, "replicate")) console.log(`re-replication on (factor ${num(args, "replication-factor", 3)})`);
       console.log(`public key: ${identity.publicKey}`);

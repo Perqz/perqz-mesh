@@ -21,6 +21,8 @@ import {
   JanusRoom,
   listenTcp,
   type MessageChannel,
+  type MqttClientLike,
+  MqttRoom,
   type Msg,
   type PeerConnectionCtor,
   type RpcHandler,
@@ -61,6 +63,8 @@ export interface NodeOptions {
   webrtc?: { RTCPeerConnection: PeerConnectionCtor; iceServers?: { urls: string | string[] }[]; maxPeers?: number };
   /** Join a Janus text room and serve frames from its participants. */
   janus?: { url: string; room: number; RTCPeerConnection: PeerConnectionCtor; createRoom?: boolean; pin?: string };
+  /** Join an MQTT room (broker relay) and serve frames from its participants. Pass a connected client. */
+  mqtt?: { client: MqttClientLike; room?: string };
   /**
    * Gossip discovery: accept `POST /v1/peers` announcements and, in the background, announce this node to its
    * peers and learn theirs, so the overlay stays connected as nodes come and go. `true` uses the defaults.
@@ -104,6 +108,7 @@ export class MeshNode {
   private server: Server | null = null;
   private tcp: NetServer | null = null;
   private janus: JanusRoom | null = null;
+  private mqtt: MqttRoom | null = null;
   private channels = new Set<MessageChannel>();
   private rtcPeers = 0;
   private peers: Set<string>;
@@ -146,6 +151,11 @@ export class MeshNode {
       const j = this.opts.janus;
       this.janus = await JanusRoom.join({ ...j, username: this.nodeId, display: `perqz-mesh ${this.nodeId}` });
       this.janus.onPeer((_u, channel) => this.serve(channel));
+    }
+    if (this.opts.mqtt) {
+      const m = this.opts.mqtt;
+      this.mqtt = await MqttRoom.join({ client: m.client, room: m.room, username: this.nodeId });
+      this.mqtt.onPeer((_u, channel) => this.serve(channel));
     }
     if (this.opts.discovery) {
       const d = this.opts.discovery === true ? {} : this.opts.discovery;
@@ -194,6 +204,8 @@ export class MeshNode {
     this.channels.clear();
     await this.janus?.close().catch(() => undefined);
     this.janus = null;
+    await this.mqtt?.close().catch(() => undefined);
+    this.mqtt = null;
     const t = this.tcp;
     this.tcp = null;
     if (t) await new Promise<void>((resolve) => t.close(() => resolve()));

@@ -7,3 +7,4 @@ export * from "./tcp.js";
 export * from "./ws.js";
 export * from "./webrtc.js";
 export * from "./janus.js";
+export * from "./mqtt.js";

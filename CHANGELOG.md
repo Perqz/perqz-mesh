@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- MQTT transport (`@perqz/mesh-wire`): mesh frames relayed through an MQTT broker, for devices that cannot run
+  a server or hold a direct link but can keep one outbound broker connection (IoT, constrained hardware). Each
+  participant subscribes to its own inbox topic under `perqz-mesh/v1/<room>` and publishes frames to another's;
+  frames are fragmented for brokers with message-size limits, carry their own ed25519 signatures, and sealed
+  blocks stay ciphertext, so the broker is untrusted (like the Janus relay). New `MqttRoom`, `connectMqtt`
+  (optional `mqtt` package), `mqttPresenceTopic`; `MeshNode` option `mqtt`; CLI `--mqtt <broker-url>
+  [--mqtt-room <name>]`. TypeScript only for now.
+
 - Peer-to-peer: `--discover` turns on gossip membership (nodes announce themselves and learn their peers'
   peers over `POST`/`GET /v1/peers`), so the overlay stays connected as nodes join and leave. `--replicate`
   turns on automatic re-replication: each node keeps the blocks and logs it holds on `--replication-factor`

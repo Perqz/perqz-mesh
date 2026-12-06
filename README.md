@@ -2,7 +2,7 @@
 
 An open protocol and set of libraries for running storage, compute and database replicas across many machines.
 One wire protocol ([spec](spec/PROTOCOL.md), [protobuf schema](proto/perqz/mesh/v1/mesh.proto), shared
-[test vectors](spec/vectors.json)) over HTTP, TCP, WebSocket, WebRTC data channels and Janus, with native
+[test vectors](spec/vectors.json)) over HTTP, TCP, WebSocket, WebRTC data channels, Janus and MQTT, with native
 libraries for TypeScript/JavaScript (Node and browser), Python, Go, Rust, Java/Kotlin, C#/.NET and Swift. Any other language can join through the protobuf schema
 and the HTTP API.
 
@@ -25,6 +25,7 @@ and the HTTP API.
 | WebSocket                 | `/v1/ws`, subprotocol `perqz-mesh.v1`, one binary message per frame                     |
 | WebRTC data channel       | `POST /v1/webrtc` signalling; works from browsers and from Node with `node-datachannel` |
 | Janus (textroom)          | nodes and clients join a Janus room and relay frames through it (`--janus`)            |
+| MQTT                      | broker relay: each participant has an inbox topic; frames published to it (`--mqtt`)   |
 | gRPC                      | `service Mesh` in the schema; optional for implementations                             |
 
 - **Storage:** files are split into chunks addressed by their SHA-256 hash, written to several nodes, and checked
@@ -126,10 +127,10 @@ See [examples/quickstart.mjs](examples/quickstart.mjs) for a runnable version th
 
 ### What it does not do (yet)
 
-- **Not every transport is in every language yet.** Python, Go, Rust, Java, C# and Swift speak HTTP and TCP frames; WebSocket,
-  WebRTC and Janus are in the TypeScript library (browsers included through the standard WebSocket and
-  RTCDataChannel adapters, but the TypeScript core still needs Node's crypto; a browser build is on the
-  roadmap). The Janus adapter is tested against a protocol-level stand-in, not yet a real Janus server.
+- **Not every transport is in every language yet.** Python, Go, Rust, Java, C# and Swift speak HTTP and TCP frames;
+  WebSocket, WebRTC, Janus and MQTT are in the TypeScript library (browsers included through the standard WebSocket
+  and RTCDataChannel adapters, and the separate `@perqz/mesh-web` Web Crypto build). The Janus and MQTT adapters are
+  tested against in-process stand-ins, not yet a real Janus server or MQTT broker.
 - **Gossip discovery, not yet a routed DHT.** With `--discover`, nodes announce themselves to their peers and
   learn theirs (`POST`/`GET /v1/peers`), so the overlay stays connected as nodes come and go. There is no
   routed lookup (Kademlia) yet, so very large meshes still want seed/bootstrap nodes.

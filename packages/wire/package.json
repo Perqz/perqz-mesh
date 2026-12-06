@@ -1,7 +1,7 @@
 {
   "name": "@perqz/mesh-wire",
   "version": "0.1.0",
-  "description": "Perqz Mesh wire protocol: protobuf frames over TCP, WebSocket, WebRTC data channels and Janus.",
+  "description": "Perqz Mesh wire protocol: protobuf frames over TCP, WebSocket, WebRTC data channels, Janus and MQTT.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -40,6 +40,7 @@
     "websocket",
     "webrtc",
     "janus",
+    "mqtt",
     "rpc"
   ],
   "publishConfig": {
