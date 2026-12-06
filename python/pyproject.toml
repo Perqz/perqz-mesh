@@ -14,8 +14,8 @@ keywords = ["decentralized", "content-addressed", "p2p", "storage", "protobuf", 
 classifiers = ["Programming Language :: Python :: 3", "Operating System :: OS Independent"]
 
 [project.urls]
-Homepage = "https://github.com/sankar2389/perqz-mesh"
-Source = "https://github.com/sankar2389/perqz-mesh/tree/main/python"
+Homepage = "https://github.com/Perqz/perqz-mesh"
+Source = "https://github.com/Perqz/perqz-mesh/tree/main/python"
 
 [tool.setuptools]
 packages = ["perqz_mesh"]

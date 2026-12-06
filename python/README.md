@@ -1,6 +1,6 @@
 # perqz-mesh (Python)
 
-Python implementation of the [Perqz Mesh protocol](https://github.com/sankar2389/perqz-mesh/blob/main/spec/PROTOCOL.md):
+Python implementation of the [Perqz Mesh protocol](https://github.com/Perqz/perqz-mesh/blob/main/spec/PROTOCOL.md):
 content IDs, ed25519 identities, sealing, files, storage proofs, encrypted single-writer logs, the protobuf
 frame codec, and clients for nodes over HTTP and TCP frames. Apache-2.0.
 

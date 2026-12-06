@@ -23,11 +23,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/sankar2389/perqz-mesh.git",
+    "url": "git+https://github.com/Perqz/perqz-mesh.git",
     "directory": "packages/wire"
   },
-  "homepage": "https://github.com/sankar2389/perqz-mesh#readme",
-  "bugs": "https://github.com/sankar2389/perqz-mesh/issues",
+  "homepage": "https://github.com/Perqz/perqz-mesh#readme",
+  "bugs": "https://github.com/Perqz/perqz-mesh/issues",
   "keywords": [
     "decentralized",
     "content-addressed",

@@ -11,7 +11,7 @@ and the HTTP API.
 | TypeScript / JavaScript | `@perqz/mesh` (npm)                         | Reference: node, client, CLI, every transport                            |
 | Browser (Web Crypto)    | `@perqz/mesh-web` (npm)                      | Core, files, proofs, logs, protobuf frames; fetch + WebSocket clients    |
 | Python 3.9+             | `perqz-mesh` (PyPI)                          | Core, files, proofs, logs, protobuf frames; HTTP and TCP clients         |
-| Go 1.21+                | `github.com/sankar2389/perqz-mesh/go`        | Core, files, proofs, logs, protobuf frames; HTTP and TCP clients         |
+| Go 1.21+                | `github.com/Perqz/perqz-mesh/go`        | Core, files, proofs, logs, protobuf frames; HTTP and TCP clients         |
 | Rust 1.70+              | `perqz-mesh` (crate, `rust/`)                | Core, files, proofs, logs, protobuf frames; HTTP and TCP clients         |
 | Java 17+ / Kotlin       | `in.perqz:perqz-mesh` (`java/`)              | Same; no dependencies; Android API 33+                                   |
 | C# / .NET 8             | `Perqz.Mesh` (NuGet, `csharp/`)              | Same; BouncyCastle for Ed25519; ASP.NET, MAUI, console                   |
@@ -52,17 +52,17 @@ Or pick parts: `@perqz/mesh-core`, `@perqz/mesh-storage`, `@perqz/mesh-compute`,
 
 ```sh
 pip install perqz-mesh                          # Python
-go get github.com/sankar2389/perqz-mesh/go      # Go
+go get github.com/Perqz/perqz-mesh/go      # Go
 ```
 
 Straight from GitHub, before the registry releases:
 
 ```text
-Rust    Cargo.toml:  perqz-mesh = { git = "https://github.com/sankar2389/perqz-mesh" }
-Swift   Package.swift: .package(url: "https://github.com/sankar2389/perqz-mesh.git", branch: "main")
+Rust    Cargo.toml:  perqz-mesh = { git = "https://github.com/Perqz/perqz-mesh" }
+Swift   Package.swift: .package(url: "https://github.com/Perqz/perqz-mesh.git", branch: "main")
 Java    JitPack repo https://jitpack.io, dependency com.github.sankar2389:perqz-mesh:main-SNAPSHOT
 C#      reference csharp/src/PerqzMesh/PerqzMesh.csproj (NuGet package Perqz.Mesh after the first release)
-Python  pip install "git+https://github.com/sankar2389/perqz-mesh#subdirectory=python"
+Python  pip install "git+https://github.com/Perqz/perqz-mesh#subdirectory=python"
 ```
 
 ## Try it in two minutes

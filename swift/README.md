@@ -8,7 +8,7 @@ encrypted single-writer logs, the protobuf frame codec, and clients over HTTP (U
 (POSIX sockets). Client calls block, so run them off the main thread.
 
 ```swift
-.package(url: "https://github.com/sankar2389/perqz-mesh.git", branch: "main") // then depend on "PerqzMesh"
+.package(url: "https://github.com/Perqz/perqz-mesh.git", branch: "main") // then depend on "PerqzMesh"
 ```
 
 ```swift

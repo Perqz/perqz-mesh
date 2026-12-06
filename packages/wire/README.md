@@ -1,7 +1,7 @@
 # @perqz/mesh-wire
 
 The Perqz Mesh wire protocol for JavaScript: a dependency-free protobuf codec for
-[`mesh.proto`](https://github.com/sankar2389/perqz-mesh/blob/main/proto/perqz/mesh/v1/mesh.proto), request/response
+[`mesh.proto`](https://github.com/Perqz/perqz-mesh/blob/main/proto/perqz/mesh/v1/mesh.proto), request/response
 frames, and transports for TCP, WebSocket (client and server), WebRTC data channels and Janus text rooms.
 Apache-2.0.
 

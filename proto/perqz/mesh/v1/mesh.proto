@@ -8,7 +8,7 @@ syntax = "proto3";
 
 package perqz.mesh.v1;
 
-option go_package = "github.com/sankar2389/perqz-mesh/go/meshpb;meshpb";
+option go_package = "github.com/Perqz/perqz-mesh/go/meshpb;meshpb";
 option java_package = "in.perqz.mesh.v1";
 option java_multiple_files = true;
 option csharp_namespace = "Perqz.Mesh.V1";

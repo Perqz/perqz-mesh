@@ -9,8 +9,8 @@
     <Authors>Perqz</Authors>
     <Description>Open protocol client for decentralized storage, compute and databases (Perqz Mesh).</Description>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/sankar2389/perqz-mesh</RepositoryUrl>
-    <PackageProjectUrl>https://github.com/sankar2389/perqz-mesh</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Perqz/perqz-mesh</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/Perqz/perqz-mesh</PackageProjectUrl>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.4.0" />

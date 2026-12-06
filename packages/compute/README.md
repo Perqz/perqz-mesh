@@ -2,7 +2,7 @@
 
 Sandboxed WebAssembly jobs (`pm-wasm-1`) with time and memory limits, signed receipts and quorum agreement.
 
-Part of [Perqz Mesh](https://github.com/sankar2389/perqz-mesh): content-addressed storage, checked compute and
+Part of [Perqz Mesh](https://github.com/Perqz/perqz-mesh): content-addressed storage, checked compute and
 encrypted database replicas across many nodes. Apache-2.0.
 
 ```sh

@@ -2,7 +2,7 @@
 
 The HTTP node, a client that replicates across nodes, and the `perqz-mesh` command.
 
-Part of [Perqz Mesh](https://github.com/sankar2389/perqz-mesh): content-addressed storage, checked compute and
+Part of [Perqz Mesh](https://github.com/Perqz/perqz-mesh): content-addressed storage, checked compute and
 encrypted database replicas across many nodes. Apache-2.0.
 
 ```sh

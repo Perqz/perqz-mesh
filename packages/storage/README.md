@@ -2,7 +2,7 @@
 
 Block stores (memory, filesystem), files split into verified chunks (optionally sealed), and storage proofs.
 
-Part of [Perqz Mesh](https://github.com/sankar2389/perqz-mesh): content-addressed storage, checked compute and
+Part of [Perqz Mesh](https://github.com/Perqz/perqz-mesh): content-addressed storage, checked compute and
 encrypted database replicas across many nodes. Apache-2.0.
 
 ```sh

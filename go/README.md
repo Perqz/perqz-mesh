@@ -1,7 +1,7 @@
 # Perqz Mesh for Go
 
 ```sh
-go get github.com/sankar2389/perqz-mesh/go
+go get github.com/Perqz/perqz-mesh/go
 ```
 
 Standard library only. Implements the [Perqz Mesh protocol](../spec/PROTOCOL.md): content IDs, canonical JSON,

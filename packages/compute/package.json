@@ -9,9 +9,9 @@
   "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
   "files": ["dist", "!dist/**/*.test.*", "README.md", "LICENSE"],
   "engines": { "node": ">=20" },
-  "repository": { "type": "git", "url": "git+https://github.com/sankar2389/perqz-mesh.git", "directory": "packages/compute" },
-  "homepage": "https://github.com/sankar2389/perqz-mesh#readme",
-  "bugs": "https://github.com/sankar2389/perqz-mesh/issues",
+  "repository": { "type": "git", "url": "git+https://github.com/Perqz/perqz-mesh.git", "directory": "packages/compute" },
+  "homepage": "https://github.com/Perqz/perqz-mesh#readme",
+  "bugs": "https://github.com/Perqz/perqz-mesh/issues",
   "keywords": ["decentralized", "content-addressed", "p2p", "storage", "compute", "wasm", "perqz-mesh"],
   "publishConfig": { "access": "public" },
   "dependencies": { "@perqz/mesh-core": "0.1.0" }

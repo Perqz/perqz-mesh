@@ -2,7 +2,7 @@
 
 Single-writer change logs: entries are encrypted, signed and hash-chained, so replicas can store and serve them but cannot read or forge them. Includes recovery and a small key-value database.
 
-Part of [Perqz Mesh](https://github.com/sankar2389/perqz-mesh): content-addressed storage, checked compute and
+Part of [Perqz Mesh](https://github.com/Perqz/perqz-mesh): content-addressed storage, checked compute and
 encrypted database replicas across many nodes. Apache-2.0.
 
 ```sh
