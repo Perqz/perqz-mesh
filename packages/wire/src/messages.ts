@@ -66,4 +66,8 @@ export const METHODS: Record<string, MethodDef> = {
     response: [s("added", "uint64", 1), s("length", "uint64", 2)],
     write: false,
   },
+  // Live log tail: one request, many responses. The first reply carries entries since `since` (catch-up),
+  // then the node pushes a reply (same frame id) whenever the log grows. Needs a bidirectional transport
+  // (WebSocket/TCP/WebRTC/Janus/MQTT), not plain HTTP request/response.
+  Subscribe: { request: [s("log", "string", 1), s("since", "uint64", 2)], response: [s("entriesJson", "bytes", 1, true)], write: false },
 };

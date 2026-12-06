@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Real-time log subscriptions (`@perqz/mesh-wire`): a `Subscribe` method streams a log's entries — the first
+  reply catches up from `since`, then the node pushes each new batch as the log grows, so clients get live
+  updates instead of polling `GetEntries`. `RpcClient.subscribe(...)` returns a handle with `close()`;
+  `serveChannel` takes an optional subscribe handler. Needs a bidirectional transport (WebSocket/TCP/WebRTC/
+  Janus/MQTT), not plain HTTP. (Borrowed from GunDB `.on()` / OrbitDB live updates.)
+
 - MQTT transport (`@perqz/mesh-wire`): mesh frames relayed through an MQTT broker, for devices that cannot run
   a server or hold a direct link but can keep one outbound broker connection (IoT, constrained hardware). Each
   participant subscribes to its own inbox topic under `perqz-mesh/v1/<room>` and publishes frames to another's;
