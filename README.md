@@ -70,7 +70,8 @@ Python  pip install "git+https://github.com/sankar2389/perqz-mesh#subdirectory=p
 ```sh
 perqz-mesh id                                   # creates ~/.perqz-mesh/identity.json, prints your public key
 perqz-mesh node --port 4801 --data ./n1 --publisher <your public key> --compute
-perqz-mesh node --port 4802 --data ./n2 --publisher <your public key> --compute   # second terminal
+perqz-mesh node --port 4802 --data ./n2 --publisher <your public key> --compute --peer http://127.0.0.1:4801 \
+  --discover --replicate   # second terminal: finds other nodes and keeps copies as nodes come and go
 
 perqz-mesh put photo.jpg --encrypt --peer http://127.0.0.1:4801 --peer http://127.0.0.1:4802
 #  -> { "root": "pm1...", "key": "..." }
@@ -129,7 +130,9 @@ See [examples/quickstart.mjs](examples/quickstart.mjs) for a runnable version th
   WebRTC and Janus are in the TypeScript library (browsers included through the standard WebSocket and
   RTCDataChannel adapters, but the TypeScript core still needs Node's crypto; a browser build is on the
   roadmap). The Janus adapter is tested against a protocol-level stand-in, not yet a real Janus server.
-- **No automatic peer discovery or DHT.** Nodes know each other from `--peer` lists and `/v1/peers`.
+- **Gossip discovery, not yet a routed DHT.** With `--discover`, nodes announce themselves to their peers and
+  learn theirs (`POST`/`GET /v1/peers`), so the overlay stays connected as nodes come and go. There is no
+  routed lookup (Kademlia) yet, so very large meshes still want seed/bootstrap nodes.
 - **Live databases are not peer-to-peer.** There is one writer per database, run by you or an operator you trust;
   other nodes keep encrypted copies. This is deliberate: business and personal data needs a known party
   responsible for it.
@@ -140,7 +143,7 @@ See [examples/quickstart.mjs](examples/quickstart.mjs) for a runnable version th
 
 ## Roadmap
 
-1. Peer discovery (a DHT over the existing HTTP API) and automatic re-replication when nodes drop out.
+1. A routed DHT (Kademlia over the existing HTTP API) on top of the gossip membership, for very large meshes.
 2. Storage deals: nodes commit to holding blocks for a period, checked by scheduled proofs.
 3. Log snapshots and compaction; multiple readers with per-reader keys.
 4. Gateway mode (serve files over HTTPS from the mesh) and WebRTC/Janus in the browser build.

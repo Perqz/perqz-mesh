@@ -31,6 +31,8 @@ import {
 } from "@perqz/mesh-wire";
 import { FsLogStore } from "./logstore.js";
 import { MeshClient } from "./client.js";
+import { Membership } from "./membership.js";
+import { Replicator } from "./replicator.js";
 
 export const VERSION = "0.1.0";
 
@@ -59,6 +61,17 @@ export interface NodeOptions {
   webrtc?: { RTCPeerConnection: PeerConnectionCtor; iceServers?: { urls: string | string[] }[]; maxPeers?: number };
   /** Join a Janus text room and serve frames from its participants. */
   janus?: { url: string; room: number; RTCPeerConnection: PeerConnectionCtor; createRoom?: boolean; pin?: string };
+  /**
+   * Gossip discovery: accept `POST /v1/peers` announcements and, in the background, announce this node to its
+   * peers and learn theirs, so the overlay stays connected as nodes come and go. `true` uses the defaults.
+   */
+  discovery?: boolean | { intervalMs?: number; dropAfter?: number };
+  /**
+   * Automatic re-replication: in the background, keep each block and log this node holds on `factor` nodes,
+   * healing under-replication when a node drops out. Needs discovery or a peer list to have nodes to copy to,
+   * and this node's identity must be an accepted publisher on those nodes.
+   */
+  replication?: { factor?: number; intervalMs?: number; batch?: number };
 }
 
 const MAX_JSON = 4 * 1024 * 1024;
@@ -74,6 +87,7 @@ const STATUS: Record<string, number> = {
   internal: 500,
 };
 
+const norm = (u: string) => (u || "").replace(/\/+$/, "");
 const json = (v: unknown) => canonicalBytes(v);
 const parseJson = (b: Uint8Array, what: string): unknown => {
   try {
@@ -94,6 +108,8 @@ export class MeshNode {
   private rtcPeers = 0;
   private peers: Set<string>;
   private storedBytes: number | null = null;
+  private membership: Membership | null = null;
+  private replicator: Replicator | null = null;
   url = "";
   tcpAddress = "";
 
@@ -131,10 +147,49 @@ export class MeshNode {
       this.janus = await JanusRoom.join({ ...j, username: this.nodeId, display: `perqz-mesh ${this.nodeId}` });
       this.janus.onPeer((_u, channel) => this.serve(channel));
     }
+    if (this.opts.discovery) {
+      const d = this.opts.discovery === true ? {} : this.opts.discovery;
+      this.membership = new Membership({
+        selfUrl: this.url,
+        store: { list: () => [...this.peers], add: (u) => this.addPeer(u), remove: (u) => void this.peers.delete(norm(u)) },
+        intervalMs: d.intervalMs,
+        dropAfter: d.dropAfter,
+      });
+      this.membership.start();
+    }
+    if (this.opts.replication) {
+      this.replicator = new Replicator(
+        {
+          nodeId: this.nodeId,
+          identity: this.opts.identity,
+          peerList: () => [...this.peers],
+          blocks: { list: () => this.blocks.list(), get: (cid) => this.blocks.get(cid) },
+          logs: {
+            list: () => this.logs.list(),
+            get: async (id) => {
+              const r = await this.logs.get(id);
+              return r ? { genesis: r.genesis, entries: r.entries } : null;
+            },
+          },
+        },
+        this.opts.replication,
+      );
+      this.replicator.start();
+    }
     return this.url;
   }
 
+  /** Run one gossip round and one replication sweep now (returns the sweep stats). For tests and operators. */
+  async maintain(): Promise<{ checked: number; pushed: number; logs: number } | null> {
+    await this.membership?.round();
+    return (await this.replicator?.sweep()) ?? null;
+  }
+
   async stop(): Promise<void> {
+    this.membership?.stop();
+    this.replicator?.stop();
+    this.membership = null;
+    this.replicator = null;
     for (const c of this.channels) c.close();
     this.channels.clear();
     await this.janus?.close().catch(() => undefined);
@@ -150,8 +205,11 @@ export class MeshNode {
     }
   }
 
-  addPeer(url: string) {
-    if (url !== this.url) this.peers.add(url.replace(/\/+$/, ""));
+  addPeer(url: string): boolean {
+    const u = norm(url);
+    if (!u || u === norm(this.url) || this.peers.has(u)) return false;
+    this.peers.add(u);
+    return true;
   }
 
   /** Serves mesh frames on any channel (used for WebSocket, TCP, WebRTC and Janus). */
@@ -327,7 +385,17 @@ export class MeshNode {
       const i = this.info();
       return this.send(res, 200, { ...i, capabilities: { storage: i.storage, logs: i.logs, compute: i.compute }, tcp: this.tcpAddress || undefined });
     }
-    if (method === "GET" && seg[1] === "peers" && seg.length === 2) return this.send(res, 200, { peers: [...this.peers] });
+    if (seg[1] === "peers" && seg.length === 2) {
+      if (method === "GET") return this.send(res, 200, { peers: [...this.peers] });
+      // A node announces itself here so discovery is mutual; only accepted while discovery is enabled.
+      if (method === "POST") {
+        if (!this.opts.discovery) throw new MeshError("not_found", "discovery is off on this node");
+        const url = this.obj(await this.body(req, 4096)).url;
+        if (typeof url !== "string" || !/^https?:\/\/[^\s]+$/.test(url)) throw new MeshError("bad_peer", "url must be http(s)");
+        const added = this.addPeer(url);
+        return this.send(res, 200, { added, peers: this.peers.size });
+      }
+    }
 
     if (seg[1] === "blocks") {
       const cid = seg[2];

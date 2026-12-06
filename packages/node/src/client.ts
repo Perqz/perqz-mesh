@@ -105,6 +105,22 @@ export class MeshClient {
     return null;
   }
 
+  /** Cheap presence check (HEAD): does this one peer hold the block? For a proof it still holds the bytes, use checkStorage. */
+  async hasBlock(peer: string, cid: string): Promise<boolean> {
+    try {
+      const res = await this.request(peer, "HEAD", `/v1/blocks/${cid}`);
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Store a block on one specific peer (used by the replicator). Returns true on success. */
+  async putBlockTo(peer: string, data: Uint8Array): Promise<boolean> {
+    const res = await this.request(peer, "PUT", `/v1/blocks?cid=${cidOf(data)}`, data, true);
+    return res.ok;
+  }
+
   asSource(): BlockSource {
     return { get: (cid) => this.getBlock(cid) };
   }

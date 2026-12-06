@@ -16,6 +16,7 @@ Usage:
                   [--publisher <publicKey>]... [--open] [--compute]
                   [--peer <url>]... [--public-url <url>] [--max-storage-mb <n>]
                   [--tcp-port <n>] [--webrtc] [--janus <ws-url> --janus-room <n>]
+                  [--discover] [--replicate [--replication-factor <n>]]
                   (--webrtc and --janus need: npm install -g node-datachannel)
   perqz-mesh put <file> --peer <url>... [--encrypt] [--replication 2]
   perqz-mesh get <root> --peer <url>... [--key <key>] [-o <out>]
@@ -28,7 +29,7 @@ Common: --identity <path> (default ${defaultIdentityPath()})
 type Args = { _: string[]; flags: Map<string, string[]> };
 function parse(argv: string[]): Args {
   const out: Args = { _: [], flags: new Map() };
-  const bool = new Set(["open", "compute", "encrypt", "help", "webrtc"]);
+  const bool = new Set(["open", "compute", "encrypt", "help", "webrtc", "discover", "replicate"]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a.startsWith("--") || a === "-o") {
@@ -90,11 +91,15 @@ async function main() {
         tcpPort: one(args, "tcp-port") === undefined ? undefined : num(args, "tcp-port", 0),
         webrtc: one(args, "webrtc") && RTCPeerConnection ? { RTCPeerConnection } : undefined,
         janus: janusUrl && RTCPeerConnection ? { url: janusUrl, room: num(args, "janus-room", 1234), RTCPeerConnection } : undefined,
+        discovery: one(args, "discover") ? true : undefined,
+        replication: one(args, "replicate") ? { factor: num(args, "replication-factor", 3) } : undefined,
       });
       const url = await node.start();
       console.log(`perqz-mesh node ${node.nodeId} listening on ${url} (WebSocket ${url.replace("http", "ws")}/v1/ws)`);
       if (node.tcpAddress) console.log(`frames over TCP: ${node.tcpAddress}`);
       if (janusUrl) console.log(`joined Janus room ${num(args, "janus-room", 1234)} at ${janusUrl} as ${node.nodeId}`);
+      if (one(args, "discover")) console.log("gossip discovery on");
+      if (one(args, "replicate")) console.log(`re-replication on (factor ${num(args, "replication-factor", 3)})`);
       console.log(`public key: ${identity.publicKey}`);
       if (publishers === "any") console.warn("warning: --open lets anyone store data here; use it only on a private network");
       const stop = () => node.stop().then(() => process.exit(0));
