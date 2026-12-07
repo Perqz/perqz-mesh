@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+- Benchmark (`bench/`): a capability matrix and runnable microbenchmarks comparing Perqz Mesh with GunDB and
+  OrbitDB across write→remote-read latency, throughput, bytes-on-wire, cold-start sync and offline-reconnect
+  convergence. Perqz Mesh always runs; the Gun and OrbitDB adapters run only if their (optional) packages are
+  installed and are otherwise skipped. See `bench/README.md`.
+
+- Optional multi-writer (CRDT) logs (`@perqz/mesh-db`): a conflict-free variant for datasets several devices or
+  people write to at once (a shared cart, a collaborative list). It is additive — the single-writer log is
+  unchanged and stays the default. The set of writers is fixed in the genesis, each writer keeps its own
+  tamper-evident hash-chain, all writers seal with the same key (the relay still holds only ciphertext), and the
+  merged state is a last-writer-wins register resolved by the deterministic stamp `(ts, writer, seq)`, so every
+  replica converges to the same state regardless of the order entries arrive in. New `MultiLogGenesis`,
+  `createMultiLog`, `MultiLogWriter`, `MultiLogReplica` (per-writer fork detection), `materializeMulti`,
+  `checkMultiEntry`. (Borrowed from GunDB's and OrbitDB's CRDT merge; kept opt-in so the single-writer total order
+  and strong tamper-evidence remain the default.)
+
+- Log snapshots and compaction (`@perqz/mesh-db`): `createSnapshot` / `MeshDatabase.snapshot()` seal the
+  materialized state at a point in the chain into a writer-signed, anchored `LogSnapshot`, so a replica or reader
+  can rebuild with `materializeFrom(genesis, snapshot, laterEntries)` instead of replaying from genesis — the fix
+  for very long logs. `compact(entries, snapshot)` splits entries into the ones that can be dropped and the ones
+  to keep. The state stays sealed (replicas still hold only ciphertext) and the snapshot is anchored to the id of
+  the entry at its seq, so it cannot be grafted onto another chain. (Borrowed from OrbitDB's snapshots.)
+
+- Offline write outbox (`@perqz/mesh-db`): `Outbox` buffers log appends and pushes them to replicas in order;
+  when the push fails (offline) they stay queued and go out on the next `flush()`. An optional `OutboxStore`
+  persists the queue so writes made offline survive a restart. Re-pushing is safe because `AppendEntries` is
+  idempotent. Wire it to `MeshDatabase` via `onEntry`. (Borrowed from GunDB's offline-first sync.)
+
+- Real-time log subscriptions (`@perqz/mesh-wire`): a `Subscribe` method streams a log's entries — the first
+  reply catches up from `since`, then the node pushes each new batch as the log grows, so clients get live
+  updates instead of polling `GetEntries`. `RpcClient.subscribe(...)` returns a handle with `close()`;
+  `serveChannel` takes an optional subscribe handler. Needs a bidirectional transport (WebSocket/TCP/WebRTC/
+  Janus/MQTT), not plain HTTP. (Borrowed from GunDB `.on()` / OrbitDB live updates.)
+
 - MQTT transport (`@perqz/mesh-wire`): mesh frames relayed through an MQTT broker, for devices that cannot run
   a server or hold a direct link but can keep one outbound broker connection (IoT, constrained hardware). Each
   participant subscribes to its own inbox topic under `perqz-mesh/v1/<room>` and publishes frames to another's;

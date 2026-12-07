@@ -21,8 +21,27 @@ export const rpcPath = (method: string) => `/v1/rpc/${method}`;
 /** Something that answers mesh requests (a MeshNode's service). `caller` is the verified signer, or null. */
 export type RpcHandler = (method: string, request: Msg, caller: string | null) => Promise<Msg>;
 
-/** Serves mesh requests arriving on a channel. */
-export function serveChannel(channel: MessageChannel, handler: RpcHandler): void {
+/**
+ * Handles a `Subscribe` request (one request, many responses). Call `push(response)` now for the catch-up and
+ * again each time there is more; return a function that stops the stream (called when the channel closes).
+ */
+export type SubscribeHandler = (
+  method: string,
+  request: Msg,
+  caller: string | null,
+  push: (response: Msg) => void,
+) => (() => void) | void;
+
+/**
+ * Serves mesh requests arriving on a channel. If `onSubscribe` is given, a `Subscribe` frame opens a stream:
+ * the handler pushes responses (all carrying the request's frame id) until the channel closes.
+ */
+export function serveChannel(channel: MessageChannel, handler: RpcHandler, onSubscribe?: SubscribeHandler): void {
+  const unsubs = new Set<() => void>();
+  channel.onClose(() => {
+    for (const u of unsubs) u();
+    unsubs.clear();
+  });
   channel.onMessage(async (bytes) => {
     let frame: FrameData;
     try {
@@ -52,6 +71,11 @@ export function serveChannel(channel: MessageChannel, handler: RpcHandler): void
         if (!caller) throw new MeshError("unauthorized", "invalid or expired request signature");
       }
       const request = decodeMessage(def.request, frame.payload);
+      if (frame.method === "Subscribe" && onSubscribe) {
+        const stop = onSubscribe(frame.method, request, caller, (response) => reply({ payload: encodeMessage(def.response, response) }));
+        if (stop) unsubs.add(stop);
+        return;
+      }
       const response = await handler(frame.method, request, caller);
       reply({ payload: encodeMessage(def.response, response) });
     } catch (e) {
@@ -65,6 +89,7 @@ export function serveChannel(channel: MessageChannel, handler: RpcHandler): void
 export class RpcClient {
   private nextId = 1;
   private waiting = new Map<number, { resolve: (m: Msg) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
+  private subs = new Map<number, { onBatch: (m: Msg) => void; onError?: (e: Error) => void }>();
 
   constructor(
     readonly channel: MessageChannel,
@@ -79,6 +104,16 @@ export class RpcClient {
         return;
       }
       if (!f.response) return;
+      const sub = this.subs.get(f.id);
+      if (sub) {
+        if (f.error) return sub.onError?.(new MeshError(f.error.code, f.error.message));
+        try {
+          sub.onBatch(decodeMessage(METHODS[f.method]!.response, f.payload));
+        } catch {
+          /* ignore a malformed push */
+        }
+        return;
+      }
       const w = this.waiting.get(f.id);
       if (!w) return;
       this.waiting.delete(f.id);
@@ -96,7 +131,29 @@ export class RpcClient {
         w.reject(new MeshError("closed", "channel closed"));
         this.waiting.delete(id);
       }
+      for (const [, s] of this.subs) s.onError?.(new MeshError("closed", "channel closed"));
+      this.subs.clear();
     });
+  }
+
+  /**
+   * Opens a streaming subscription (currently `Subscribe`): `onBatch` is called with the catch-up response and
+   * again on every push. Returns a handle whose `close()` stops client-side delivery. Needs a bidirectional
+   * channel (WebSocket/TCP/WebRTC/Janus/MQTT); over a one-shot transport only the first response arrives.
+   */
+  subscribe(method: string, request: Msg, onBatch: (response: Msg) => void, onError?: (e: Error) => void): { close(): void } {
+    const def = METHODS[method];
+    if (!def) throw new MeshError("unknown_method", method);
+    const payload = encodeMessage(def.request, request);
+    const id = this.nextId++;
+    this.subs.set(id, { onBatch, onError });
+    try {
+      this.channel.send(encodeFrame({ id, method, payload, response: false }));
+    } catch (e) {
+      this.subs.delete(id);
+      throw new MeshError("closed", (e as Error).message);
+    }
+    return { close: () => void this.subs.delete(id) };
   }
 
   call<T extends Msg = Msg>(method: string, request: Msg = {}): Promise<T> {

@@ -110,6 +110,8 @@ export class MeshNode {
   private janus: JanusRoom | null = null;
   private mqtt: MqttRoom | null = null;
   private channels = new Set<MessageChannel>();
+  /** Live log subscribers: logId -> callbacks that receive newly appended entries. */
+  private logSubs = new Map<string, Set<(entries: LogEntry[]) => void>>();
   private rtcPeers = 0;
   private peers: Set<string>;
   private storedBytes: number | null = null;
@@ -224,11 +226,42 @@ export class MeshNode {
     return true;
   }
 
-  /** Serves mesh frames on any channel (used for WebSocket, TCP, WebRTC and Janus). */
+  /** Serves mesh frames on any channel (used for WebSocket, TCP, WebRTC, Janus and MQTT). */
   serve(channel: MessageChannel) {
     this.channels.add(channel);
     channel.onClose(() => this.channels.delete(channel));
-    serveChannel(channel, this.rpc);
+    serveChannel(channel, this.rpc, (_method, request, _caller, push) =>
+      this.subscribeLog(String(request.log), Number(request.since) || 0, push),
+    );
+  }
+
+  /** Registers a live subscriber for a log: sends the catch-up now, then pushes each later batch. */
+  private subscribeLog(id: string, since: number, push: (r: Msg) => void): () => void {
+    const send = (entries: LogEntry[]) => {
+      if (entries.length) push({ entriesJson: entries.map(json) });
+    };
+    void this.getLog(id)
+      .then((rep) => send(rep.since(since)))
+      .catch(() => undefined);
+    const set = this.logSubs.get(id) ?? new Set();
+    set.add(send);
+    this.logSubs.set(id, set);
+    return () => {
+      const s = this.logSubs.get(id);
+      s?.delete(send);
+      if (s && s.size === 0) this.logSubs.delete(id);
+    };
+  }
+
+  private notifyLog(id: string, entries: LogEntry[]) {
+    if (!entries.length) return;
+    for (const push of this.logSubs.get(id) ?? []) {
+      try {
+        push(entries);
+      } catch {
+        /* a dead subscriber is cleaned up on channel close */
+      }
+    }
   }
 
   // ---------------------------------------------------------------- operations (one set, every transport)
@@ -315,7 +348,9 @@ export class MeshNode {
   async appendEntries(id: string, entries: unknown): Promise<{ added: number; length: number }> {
     if (!Array.isArray(entries) || entries.length > 1000) throw new MeshError("bad_entries");
     const replica = await this.getLog(id);
+    const before = replica.entries.length;
     const added = await this.logs.append(id, entries as LogEntry[]);
+    if (added > 0) this.notifyLog(id, replica.since(before));
     return { added, length: replica.entries.length };
   }
 
