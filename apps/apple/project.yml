@@ -1,0 +1,37 @@
+name: PerqzMesh
+options:
+  bundleIdPrefix: in.perqz
+  deploymentTarget:
+    iOS: "16.0"
+    macOS: "13.0"
+packages:
+  PerqzMesh:
+    path: ../..
+targets:
+  PerqzMesh_iOS:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+    dependencies:
+      - package: PerqzMesh
+        product: PerqzMesh
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: in.perqz.meshapp.ios
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsArbitraryLoads: YES
+        GENERATE_INFOPLIST_FILE: YES
+  PerqzMesh_macOS:
+    type: application
+    platform: macOS
+    sources:
+      - Sources
+    dependencies:
+      - package: PerqzMesh
+        product: PerqzMesh
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: in.perqz.meshapp.macos
+        GENERATE_INFOPLIST_FILE: YES
