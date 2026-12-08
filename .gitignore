@@ -12,3 +12,18 @@ python/build/
 .swiftpm/
 bench/results.json
 bench/package-lock.json
+
+# Build caches, binaries, virtualenvs & media artifacts
+**/__pycache__/
+**/.gradle/
+**/build/
+build_win/
+*.mp3
+*.mp4
+*.apk
+*.ipa
+*.dmg
+logs/
+**/local.properties
+.venv/
+.venv*/

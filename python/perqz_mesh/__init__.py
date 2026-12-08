@@ -8,5 +8,16 @@ from .logs import (LogWriter, check_entry, create_log, decrypt_entry, entry_id_o
                    valid_prefix)
 from .wire import METHODS, SCHEMAS, decode, decode_frame, encode, encode_frame, uvarint
 from .client import HttpClient, TcpClient, request_message, sign_request
+from .gpu_market import (
+    PERQZ_HOST_FEE_RATE,
+    PERQZ_RENTER_FEE_RATE,
+    GpuOffer,
+    MeshGpuWorkerServer,
+    SpilloverBroker,
+    build_encrypted_job,
+    dispatch_to_worker,
+    execute_encrypted_job_in_ram,
+    open_verified_result,
+)
 
 __version__ = "0.1.0"
