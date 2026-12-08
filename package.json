@@ -14,6 +14,7 @@
     "packages/mesh"
   ],
   "scripts": {
+    "prepare": "git config core.hooksPath .husky",
     "build": "tsc -b packages/mesh packages/node packages/web",
     "clean": "tsc -b --clean packages/mesh packages/node packages/web",
     "test": "npm run build && node scripts/test.mjs",
