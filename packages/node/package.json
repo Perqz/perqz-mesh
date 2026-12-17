@@ -1,6 +1,6 @@
 {
   "name": "@perqz/mesh-node",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Perqz Mesh node and client: HTTP node, replicating client and the perqz-mesh CLI.",
   "license": "Apache-2.0",
   "type": "module",
@@ -41,12 +41,12 @@
     "access": "public"
   },
   "dependencies": {
-    "@perqz/mesh-core": "0.1.0",
-    "@perqz/mesh-storage": "0.1.0",
-    "@perqz/mesh-compute": "0.1.0",
-    "@perqz/mesh-accelerate": "0.1.0",
-    "@perqz/mesh-db": "0.1.0",
-    "@perqz/mesh-wire": "0.1.0"
+    "@perqz/mesh-core": "0.2.0",
+    "@perqz/mesh-storage": "0.2.0",
+    "@perqz/mesh-compute": "0.2.0",
+    "@perqz/mesh-accelerate": "0.2.0",
+    "@perqz/mesh-db": "0.2.0",
+    "@perqz/mesh-wire": "0.2.0"
   },
   "bin": {
     "perqz-mesh": "./dist/cli.js"

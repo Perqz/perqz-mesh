@@ -1,18 +1,47 @@
 {
   "name": "@perqz/mesh-accelerate",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Perqz Mesh accelerate: signed hardware accelerator capabilities (GPU, NPU, TPU, FPGA, other) and pm-accel-1 job specs.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
-  "files": ["dist", "!dist/**/*.test.*", "README.md", "LICENSE"],
-  "engines": { "node": ">=20" },
-  "repository": { "type": "git", "url": "git+https://github.com/Perqz/perqz-mesh.git", "directory": "packages/accelerate" },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Perqz/perqz-mesh.git",
+    "directory": "packages/accelerate"
+  },
   "homepage": "https://github.com/Perqz/perqz-mesh#readme",
   "bugs": "https://github.com/Perqz/perqz-mesh/issues",
-  "keywords": ["decentralized", "gpu", "npu", "tpu", "fpga", "accelerator", "compute", "perqz-mesh"],
-  "publishConfig": { "access": "public" },
-  "dependencies": { "@perqz/mesh-core": "0.1.0" }
+  "keywords": [
+    "decentralized",
+    "gpu",
+    "npu",
+    "tpu",
+    "fpga",
+    "accelerator",
+    "compute",
+    "perqz-mesh"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@perqz/mesh-core": "0.2.0"
+  }
 }

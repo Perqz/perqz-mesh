@@ -1,18 +1,46 @@
 {
   "name": "@perqz/mesh-db",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Perqz Mesh database: single-writer signed change logs, encrypted so replicas cannot read them.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
-  "files": ["dist", "!dist/**/*.test.*", "README.md", "LICENSE"],
-  "engines": { "node": ">=20" },
-  "repository": { "type": "git", "url": "git+https://github.com/Perqz/perqz-mesh.git", "directory": "packages/db" },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Perqz/perqz-mesh.git",
+    "directory": "packages/db"
+  },
   "homepage": "https://github.com/Perqz/perqz-mesh#readme",
   "bugs": "https://github.com/Perqz/perqz-mesh/issues",
-  "keywords": ["decentralized", "content-addressed", "p2p", "storage", "compute", "wasm", "perqz-mesh"],
-  "publishConfig": { "access": "public" },
-  "dependencies": { "@perqz/mesh-core": "0.1.0" }
+  "keywords": [
+    "decentralized",
+    "content-addressed",
+    "p2p",
+    "storage",
+    "compute",
+    "wasm",
+    "perqz-mesh"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@perqz/mesh-core": "0.2.0"
+  }
 }
