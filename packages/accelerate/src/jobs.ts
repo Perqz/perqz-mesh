@@ -2,12 +2,14 @@ import {
   assertCid,
   canonicalBytes,
   cidOf,
+  decodeManifest,
   type Identity,
   MeshError,
   type Signed,
   signObject,
   verifyObject,
 } from "@perqz/mesh-core";
+import { addFile, MAX_BLOCK_SIZE, readFile } from "@perqz/mesh-storage";
 import {
   type AcceleratorCapability,
   type AcceleratorRequirement,
@@ -135,7 +137,7 @@ export async function executeAccelJob(
   source: AccelBlockGetter,
   identity: Identity,
   accelerator: SignedAcceleratorCapability,
-  opts: { sink?: AccelBlockPutter; nodeMax?: Partial<AccelJobLimits>; runner?: AccelRunner } = {},
+  opts: { sink?: AccelBlockPutter; nodeMax?: Partial<AccelJobLimits>; runner?: AccelRunner; chunkOutput?: boolean } = {},
 ): Promise<{ result: AccelJobResult; output: Uint8Array }> {
   validateAccelSpec(spec);
   if (!verifyAcceleratorCapability(accelerator)) {
@@ -144,9 +146,16 @@ export async function executeAccelJob(
   if (!matchesAccelerator(accelerator, spec.accelerator)) {
     throw new MeshError("accelerator_mismatch", "node accelerator does not satisfy job requirements");
   }
-  const input = await source.get(spec.input);
-  if (!input || cidOf(input) !== spec.input) {
+  const rawInput = await source.get(spec.input);
+  if (!rawInput || cidOf(rawInput) !== spec.input) {
     throw new MeshError("not_found", spec.input);
+  }
+  let input = rawInput;
+  try {
+    decodeManifest(rawInput);
+    input = await readFile(source, spec.input);
+  } catch (err) {
+    if (err instanceof MeshError && err.code !== "bad_manifest") throw err;
   }
   const limits = effectiveAccelLimits(spec, opts.nodeMax);
   if (input.length > limits.maxInputBytes) {
@@ -159,7 +168,16 @@ export async function executeAccelJob(
   if (output.length > limits.maxOutputBytes) {
     throw new MeshError("output_too_large");
   }
-  const outputCid = opts.sink ? await opts.sink.put(output) : cidOf(output);
+  let outputCid: string;
+  if (opts.sink) {
+    if (opts.chunkOutput || output.length > MAX_BLOCK_SIZE) {
+      outputCid = (await addFile(opts.sink, output)).root;
+    } else {
+      outputCid = await opts.sink.put(output);
+    }
+  } else {
+    outputCid = cidOf(output);
+  }
   const { signer: _s, sig: _sig, ...unsignedCap } = accelerator;
   const receipt: AccelJobReceipt = {
     v: 1,

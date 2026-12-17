@@ -7,7 +7,7 @@ from .files import (MemoryStore, add_file, answer_challenge, check_answer, get_v
 from .logs import (LogWriter, check_entry, create_log, decrypt_entry, entry_id_of, log_id_of, materialize, recover,
                    valid_prefix)
 from .wire import METHODS, SCHEMAS, decode, decode_frame, encode, encode_frame, uvarint
-from .client import HttpClient, TcpClient, request_message, sign_request
+from .client import HttpClient, TcpClient, matches_accelerator, request_message, sign_request
 from .gpu_market import (
     PERQZ_HOST_FEE_RATE,
     PERQZ_RENTER_FEE_RATE,

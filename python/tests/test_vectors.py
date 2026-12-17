@@ -88,6 +88,12 @@ class Vectors(unittest.TestCase):
         a = p["rpcAuth"]
         self.assertEqual(pm.sign_request(ident, "RPC", a["path"], bytes.fromhex(a["payloadHex"]), int(a["ts"])), a["headers"])
 
+    def test_accel(self):
+        a = V["accel"]
+        self.assertTrue(pm.verify_object(a["capability"]))
+        self.assertEqual(pm.cid_of(pm.canonical_bytes(a["spec"])), a["jobId"])
+        self.assertTrue(pm.matches_accelerator(a["capability"], a["spec"]["accelerator"]))
+
 
 if __name__ == "__main__":
     unittest.main()

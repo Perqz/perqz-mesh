@@ -11,7 +11,7 @@ import urllib.request
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
-from .core import Identity, MeshError, canonical_bytes, cid_of
+from .core import Identity, MeshError, canonical_bytes, cid_of, verify_object
 from .logs import log_id_of, recover
 from .wire import METHODS, decode, decode_frame, encode, encode_frame, uvarint
 
@@ -23,6 +23,35 @@ def request_message(method: str, path: str, ts: str, body: bytes) -> bytes:
 def sign_request(identity: Identity, method: str, path: str, body: bytes, now_ms: Optional[int] = None) -> Dict[str, str]:
     ts = str(now_ms if now_ms is not None else int(time.time() * 1000))
     return {"x-pm-key": identity.public_key, "x-pm-ts": ts, "x-pm-sig": identity.sign(request_message(method, path, ts, body))}
+
+
+def matches_accelerator(cap: Dict[str, Any], req: Dict[str, Any]) -> bool:
+    if cap.get("kind") != req.get("kind"):
+        return False
+    min_mem = req.get("minMemoryMb")
+    if min_mem is not None and cap.get("memoryMb", 0) < min_mem:
+        return False
+    min_cnt = req.get("minCount")
+    if min_cnt is not None and cap.get("count", 0) < min_cnt:
+        return False
+    vendor = req.get("vendor")
+    if vendor and str(cap.get("vendor", "")).lower() != str(vendor).lower():
+        return False
+    model = req.get("model")
+    if model and str(model).lower() not in str(cap.get("model", "")).lower():
+        return False
+    req_caps = req.get("capabilities") or {}
+    offered = cap.get("capabilities") or {}
+    for k, expected in req_caps.items():
+        if k not in offered:
+            return False
+        actual = offered[k]
+        if isinstance(expected, int) and not isinstance(expected, bool):
+            if not isinstance(actual, int) or isinstance(actual, bool) or actual < expected:
+                return False
+        elif actual != expected:
+            return False
+    return True
 
 
 class HttpClient:
@@ -128,6 +157,29 @@ class HttpClient:
             except (MeshError, OSError):
                 pass
         return recover(genesis, copies)
+
+    def find_accelerators(self, requirement: Dict[str, Any], skip_busy: bool = False) -> List[Dict[str, Any]]:
+        matches: List[Dict[str, Any]] = []
+        for peer in self.peers:
+            try:
+                info = self.info(peer)
+                if skip_busy and info.get("accelBusy"):
+                    continue
+                matched = [
+                    cap
+                    for cap in (info.get("accelerators") or [])
+                    if verify_object(cap) and cap.get("signer") == info.get("publicKey") and matches_accelerator(cap, requirement)
+                ]
+                if matched:
+                    matches.append({
+                        "peer": peer,
+                        "nodeId": info.get("nodeId"),
+                        "publicKey": info.get("publicKey"),
+                        "accelerators": matched,
+                    })
+            except (MeshError, OSError):
+                pass
+        return matches
 
 
 class TcpClient:

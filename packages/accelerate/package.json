@@ -42,6 +42,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@perqz/mesh-core": "0.2.0"
+    "@perqz/mesh-core": "0.2.0",
+    "@perqz/mesh-storage": "0.2.0"
   }
 }

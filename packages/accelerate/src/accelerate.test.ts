@@ -4,6 +4,7 @@ import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { cidOf, generateHybridKemKeyPair, generateIdentity, MeshError, randomKey, signObject, utf8 } from "@perqz/mesh-core";
+import { addFile, MemoryBlockStore, readFile } from "@perqz/mesh-storage";
 import {
   ACCELERATOR_KINDS,
   type AcceleratorCapability,
@@ -302,4 +303,37 @@ test("parseNvidiaSmiCsv, detectAccelerators, and sealAccelPayload/openAccelPaylo
   const nodeKp = generateHybridKemKeyPair();
   const env = sealAccelPayloadForNode(nodeKp.publicKey, utf8("node-sealed"), jobId);
   assert.equal(Buffer.from(openAccelPayloadForNode(nodeKp, env, jobId)).toString(), "node-sealed");
+});
+
+test("executeAccelJob reassembles chunked manifest inputs and chunks large outputs", async () => {
+  const store = new MemoryBlockStore();
+  const bigInput = utf8("chunked-accel-input-".repeat(20));
+  const { root: inputManifestCid } = await addFile(store, bigInput, { chunkSize: 32 });
+  const id = generateIdentity();
+  const cap = signAcceleratorCapability(id, {
+    v: 1,
+    kind: "gpu",
+    vendor: "nvidia",
+    model: "RTX 4090",
+    count: 1,
+    memoryMb: 24576,
+  });
+  const spec: AccelJobSpec = {
+    v: 1,
+    abi: "pm-accel-1",
+    image: "ghcr.io/perqz/worker:v1",
+    input: inputManifestCid,
+    accelerator: { kind: "gpu", minMemoryMb: 16384 },
+  };
+  const { result } = await executeAccelJob(spec, store, id, cap, {
+    sink: store,
+    chunkOutput: true,
+    runner: {
+      async run(_spec, input) {
+        return utf8(Buffer.from(input).toString().toUpperCase());
+      },
+    },
+  });
+  const reassembled = await readFile(store, result.output);
+  assert.equal(Buffer.from(reassembled).toString(), Buffer.from(bigInput).toString().toUpperCase());
 });
