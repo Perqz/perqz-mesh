@@ -40,9 +40,16 @@ async function mockJanus(RTCPeerConnection: PeerConnectionCtor) {
           let room = 0;
           dc.onmessage = (e) => {
             const r = JSON.parse(String(e.data));
-            const ok = (extra: object = {}) => dc.send(JSON.stringify({ textroom: "success", transaction: r.transaction, ...extra }));
+            const safeSend = (ch: DataChannelLike, payload: string) => {
+              try {
+                ch.send(payload);
+              } catch {
+                /* channel already closing/closed */
+              }
+            };
+            const ok = (extra: object = {}) => safeSend(dc, JSON.stringify({ textroom: "success", transaction: r.transaction, ...extra }));
             const err = (code: number, error: string) =>
-              dc.send(JSON.stringify({ textroom: "error", transaction: r.transaction, error_code: code, error }));
+              safeSend(dc, JSON.stringify({ textroom: "error", transaction: r.transaction, error_code: code, error }));
             if (r.textroom === "create") {
               if (rooms.has(r.room)) return err(418, "Room exists");
               rooms.set(r.room, new Map());
@@ -54,20 +61,20 @@ async function mockJanus(RTCPeerConnection: PeerConnectionCtor) {
               me = r.username;
               room = r.room;
               const participants = [...members.keys()].map((u) => ({ username: u, display: u }));
-              for (const other of members.values()) other.send(JSON.stringify({ textroom: "join", room, username: me, display: r.display }));
+              for (const other of members.values()) safeSend(other, JSON.stringify({ textroom: "join", room, username: me, display: r.display }));
               members.set(me, dc);
               return ok({ participants });
             }
             if (r.textroom === "message") {
               const target = members.get(r.to);
               if (!target) return r.ack === false ? undefined : err(421, "No such user");
-              target.send(JSON.stringify({ textroom: "message", room, from: me, date: new Date().toISOString(), text: r.text, whisper: true }));
+              safeSend(target, JSON.stringify({ textroom: "message", room, from: me, date: new Date().toISOString(), text: r.text, whisper: true }));
               if (r.ack !== false) ok();
               return;
             }
             if (r.textroom === "leave") {
               members.delete(me);
-              for (const other of members.values()) other.send(JSON.stringify({ textroom: "leave", room, username: me }));
+              for (const other of members.values()) safeSend(other, JSON.stringify({ textroom: "leave", room, username: me }));
             }
           };
         };
