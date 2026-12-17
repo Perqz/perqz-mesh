@@ -116,7 +116,6 @@ test("frames relayed through a Janus text room reach a node and back", async (t)
     return t.skip("node-datachannel not installed");
   }
   const janus = await mockJanus(RTCPeerConnection);
-  cleanup.push(() => janus.close());
   const publisher = generateIdentity();
   const node = new MeshNode({
     dataDir: await mkdtemp(join(tmpdir(), "pm-janus-")),
@@ -125,16 +124,19 @@ test("frames relayed through a Janus text room reach a node and back", async (t)
     janus: { url: janus.url, room: 1234, RTCPeerConnection },
   });
   await node.start();
-  cleanup.push(() => node.stop());
-
   const room = await JanusRoom.join({ url: janus.url, room: 1234, username: "client-1", RTCPeerConnection });
-  cleanup.push(() => room.close());
-  assert.deepEqual(room.participants(), [node.nodeId]);
+  try {
+    assert.deepEqual(room.participants(), [node.nodeId]);
 
-  const rpc = new RpcClient(room.channelTo(node.nodeId), publisher);
-  assert.equal((await rpc.info()).nodeId, node.nodeId);
-  const big = new Uint8Array(100_000).map((_, i) => (i * 13) & 255); // 13 pieces each way
-  assert.equal(await rpc.putBlock(big), cidOf(big));
-  assert.deepEqual(await rpc.getBlock(cidOf(big)), big);
-  assert.equal(await rpc.getBlock(cidOf(utf8("missing"))), null);
+    const rpc = new RpcClient(room.channelTo(node.nodeId), publisher);
+    assert.equal((await rpc.info()).nodeId, node.nodeId);
+    const big = new Uint8Array(100_000).map((_, i) => (i * 13) & 255); // 13 pieces each way
+    assert.equal(await rpc.putBlock(big), cidOf(big));
+    assert.deepEqual(await rpc.getBlock(cidOf(big)), big);
+    assert.equal(await rpc.getBlock(cidOf(utf8("missing"))), null);
+  } finally {
+    await room.close().catch(() => undefined);
+    await node.stop().catch(() => undefined);
+    await janus.close().catch(() => undefined);
+  }
 });
