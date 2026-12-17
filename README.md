@@ -31,10 +31,14 @@ and the HTTP API.
 - **Storage:** files are split into chunks addressed by their SHA-256 hash, written to several nodes, and checked
   on every read. Encrypt them before they leave your machine and nodes only ever hold ciphertext. Spot-check
   that a node still holds a block without downloading it.
-- **Compute:** WebAssembly jobs run in a sandbox with no access to files, network or clock, with time and memory
-  limits. Every node signs its result; you accept an output only when enough independent nodes agree. Deterministic
-  generative work fits this model — [`examples/p2p-video/`](examples/p2p-video/) generates a short **video** on
-  mesh CPU compute, one `pm-wasm-1` job per frame, each frame accepted only by node agreement, no GPU.
+- **Compute (`pm-wasm-1` & `pm-accel-1`):** WebAssembly jobs (`@perqz/mesh-compute`) run in a sandbox with
+  no access to files, network or clock, with time and memory limits. Hardware-accelerated jobs
+  (`@perqz/mesh-accelerate`, `pm-accel-1`) let nodes advertise signed GPU/NPU/TPU/FPGA capabilities, match
+  renter requirements, isolate containers (`DockerAccelRunner`, `--network=none --read-only`), and seal
+  payloads with hybrid `X25519 + ML-KEM-768` + AES-256-GCM. Every node signs its result; you accept an
+  output only when enough independent nodes agree. Deterministic generative work fits `pm-wasm-1` —
+  [`examples/p2p-video/`](examples/p2p-video/) generates a short **video** on mesh CPU compute, one
+  `pm-wasm-1` job per frame, each frame accepted only by node agreement, no GPU.
 - **Databases:** each database is a change log with one writer. Entries are encrypted, signed and hash-chained,
   so replica nodes can store, check and serve them but cannot read, change, reorder or forge them. A lost
   writer copy is rebuilt from the replicas.
@@ -50,8 +54,8 @@ npm install -g @perqz/mesh-node  # the perqz-mesh command
 npm install @perqz/mesh-web       # browser build (Web Crypto, fetch, WebSocket)
 ```
 
-Or pick parts: `@perqz/mesh-core`, `@perqz/mesh-storage`, `@perqz/mesh-compute`, `@perqz/mesh-db`,
-`@perqz/mesh-wire` (protobuf frames and transports), `@perqz/mesh-node`. Node.js 20 or later.
+Or pick parts: `@perqz/mesh-core`, `@perqz/mesh-storage`, `@perqz/mesh-compute`, `@perqz/mesh-accelerate`,
+`@perqz/mesh-db`, `@perqz/mesh-wire` (protobuf frames and transports), `@perqz/mesh-node`. Node.js 20 or later.
 
 ```sh
 pip install perqz-mesh                          # Python

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import { cidOf, generateIdentity, MeshError, randomKey, signObject, utf8 } from "@perqz/mesh-core";
+import { cidOf, generateHybridKemKeyPair, generateIdentity, MeshError, randomKey, signObject, utf8 } from "@perqz/mesh-core";
 import {
   ACCELERATOR_KINDS,
   type AcceleratorCapability,
@@ -17,8 +17,10 @@ import {
   executeAccelJob,
   matchNodeAccelerators,
   openAccelPayload,
+  openAccelPayloadForNode,
   parseNvidiaSmiCsv,
   sealAccelPayload,
+  sealAccelPayloadForNode,
   signAcceleratorCapability,
   StubAccelRunner,
   validateAcceleratorCapability,
@@ -296,4 +298,8 @@ test("parseNvidiaSmiCsv, detectAccelerators, and sealAccelPayload/openAccelPaylo
   const sealed = sealAccelPayload(key, utf8("secret prompt"), jobId);
   assert.equal(Buffer.from(openAccelPayload(key, sealed, jobId)).toString(), "secret prompt");
   assert.throws(() => openAccelPayload(key, sealed, "pm1wrongjob"), (e: MeshError) => e.code === "decrypt_failed");
+
+  const nodeKp = generateHybridKemKeyPair();
+  const env = sealAccelPayloadForNode(nodeKp.publicKey, utf8("node-sealed"), jobId);
+  assert.equal(Buffer.from(openAccelPayloadForNode(nodeKp, env, jobId)).toString(), "node-sealed");
 });

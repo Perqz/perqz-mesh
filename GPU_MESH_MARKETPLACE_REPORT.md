@@ -82,3 +82,15 @@ To avoid the two-sided marketplace "chicken-and-egg" problem, Perqz Mesh can int
 
 - **Vast.ai, RunPod, TensorDock, Lambda, and Akash** all expose **public REST/SDK APIs** to query live GPU inventory/pricing and launch Docker containers programmatically (the model used by **SkyPilot** and **Prime Intellect**).
 - If a user hires compute in the Perqz app and no peer `perqz-mesh` GPU matches, Perqz can automatically **spill over** the encrypted container to the cheapest live GPU across Vast.ai / RunPod / Akash via API — guaranteeing 100% job fulfillment from day one.
+
+---
+
+## 5. Implementation Status (2026-12-17)
+
+- **Shipped in `@perqz/mesh-accelerate` & `@perqz/mesh-node`:**
+  - Signed `AcceleratorCapability` (`gpu | npu | tpu | fpga | other`, vendor, model, count, `memoryMb`, capabilities map) advertised via `GET /v1/info` and `InfoResponse.accelerators_json`.
+  - Renter matching (`MeshClient.findAccelerators`, `matchNodeAccelerators`) and concurrency/busy slot tracking (`accelBusy`, `503 accelerator_busy`).
+  - `pm-accel-1` job spec, signed `AccelJobReceipt`, `agreeAccel` quorum checking, `DockerAccelRunner` (`--network=none --read-only --tmpfs` + stdin/stdout streaming), and `detectAccelerators` (`nvidia-smi` probe).
+  - Post-quantum hybrid payload sealing (`X25519 + ML-KEM-768` + AES-256-GCM bound to `pm-accel-1:<jobId>`) and dual `Ed25519 + ML-DSA-65` signature hooks in `@perqz/mesh-core`.
+- **Cross-repo settlement bridge (`C:\Product\perqz-crypto`):**
+  - `AccelJobReceipt`s map directly to `perqz-crypto`'s work-based issuance model (read-only receipt verification in `wallet-api/src/server.mjs`).

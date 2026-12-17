@@ -42,7 +42,18 @@ Everything that is hashed or signed is serialised as canonical JSON:
 ## 5. Sealing
 
 AES-256-GCM, 32-byte key, 12-byte random IV, 16-byte tag. Sealed bytes = `iv | ciphertext | tag`. Optional
-additional authenticated data (AAD) is used by logs (§8).
+additional authenticated data (AAD) is used by logs (§8) and accelerated jobs (§7.1).
+
+## 5.1 Post-Quantum Hybrid Key Encapsulation & Dual Signatures
+
+- **Hybrid KEM (`SealedEnvelope`):** To protect ephemeral session keys against "Harvest Now, Decrypt Later",
+  senders encapsulate a 32-byte AES-256-GCM key using `X25519` (`x25519-hkdf-sha256`) or hybrid
+  `X25519 + ML-KEM-768` (FIPS 203, `x25519+ml-kem-768`), mixing secrets via `HKDF-SHA256` with info
+  `"pm-hybrid-kem:1"`.
+- **Dual Signatures (`HybridSigned`):** Long-lived signed objects (`AcceleratorCapability`, `AccelJobReceipt`,
+  `LogGenesis`, `LogEntry`) MAY carry optional `pqAlg` (e.g. `"ml-dsa-65"`), `pqSigner`, and `pqSig` over
+  canonical JSON of the object including `signer` and `sig`. Verifiers check Ed25519 always and the PQC
+  signature whenever `pqSig` is present.
 
 ## 6. Blocks, files and proofs
 
