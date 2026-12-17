@@ -180,6 +180,17 @@ func TestVectors(t *testing.T) {
 			t.Fatal("decode frame", err)
 		}
 	})
+	t.Run("accel", func(t *testing.T) {
+		av := obj(V["accel"])
+		capObj := obj(av["capability"])
+		if !VerifyAcceleratorCapability(capObj) {
+			t.Fatal("accel capability signature")
+		}
+		specBytes, err := Canonical(obj(av["spec"]))
+		if err != nil || CidOf(specBytes) != str(av["jobId"]) {
+			t.Fatalf("accel jobId mismatch: %v", err)
+		}
+	})
 }
 
 func mustNumber(v any) any { return toNumber(v.(string)) }

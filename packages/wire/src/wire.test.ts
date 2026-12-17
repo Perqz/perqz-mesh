@@ -22,7 +22,7 @@ test("protobuf round trip, defaults, repeated, nested and unknown fields", () =>
   const msg = { log: "pm1abc", entriesJson: [new Uint8Array([1, 2]), new Uint8Array([3])] };
   assert.deepEqual(decodeMessage(def.request, encodeMessage(def.request, msg)), msg);
   assert.deepEqual(decodeMessage(METHODS.Info!.response, new Uint8Array(0)), {
-    protocol: 0, version: "", nodeId: "", publicKey: "", storage: false, logs: false, compute: false, open: false,
+    protocol: 0, version: "", nodeId: "", publicKey: "", storage: false, logs: false, compute: false, open: false, acceleratorsJson: [],
   });
   const f = { id: 300, method: "PutBlock", payload: new Uint8Array([9]), auth: { key: "k", ts: 1733500000000, sig: "s" }, response: false };
   const back = decodeFrame(encodeFrame(f));

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { generateIdentity, type Identity, MeshError, randomKey, utf8 } from "@perqz/mesh-core";
 import { prepareChallenges } from "@perqz/mesh-storage";
 import { uppercaseModule } from "@perqz/mesh-compute";
+import { type AcceleratorCapability, type AccelJobSpec, type AccelRunner } from "@perqz/mesh-accelerate";
 import { createLog, logIdOf, materialize, MeshDatabase } from "@perqz/mesh-db";
 import { MeshClient, MeshNode, signRequest, verifyRequest } from "./index.js";
 
@@ -122,4 +123,132 @@ test("an encrypted database replicates and is recovered from replicas", async ()
     body: JSON.stringify({ entries: [{ ...recovered[2]!, seq: 4 }] }),
   });
   assert.equal(res.status, 400);
+});
+
+test("nodes advertise signed accelerators, match requirements, and run pm-accel-1 jobs", async () => {
+  const gpuCap: AcceleratorCapability = {
+    v: 1,
+    kind: "gpu",
+    vendor: "nvidia",
+    model: "RTX 4090",
+    count: 1,
+    memoryMb: 24576,
+    capabilities: { fp16: true, tops: 1321 },
+  };
+  const npuCap: AcceleratorCapability = {
+    v: 1,
+    kind: "npu",
+    vendor: "qualcomm",
+    model: "Hexagon",
+    count: 1,
+    memoryMb: 8192,
+    capabilities: { int8: true, tops: 45 },
+  };
+  const mockRunner: AccelRunner = {
+    async run(_spec, input) {
+      return utf8(Buffer.from(input).toString().toUpperCase());
+    },
+  };
+
+  const gpuNode = new MeshNode({
+    dataDir: await mkdtemp(join(tmpdir(), "pm-node-")),
+    identity: generateIdentity(),
+    publishers: [publisher.publicKey],
+    accelerators: [gpuCap],
+    accelRunner: mockRunner,
+  });
+  const npuNode = new MeshNode({
+    dataDir: await mkdtemp(join(tmpdir(), "pm-node-")),
+    identity: generateIdentity(),
+    publishers: [publisher.publicKey],
+    accelerators: [npuCap],
+  });
+  await gpuNode.start();
+  await npuNode.start();
+  nodes.push(gpuNode, npuNode);
+
+  const client = new MeshClient({ peers: [npuNode.url, gpuNode.url], identity: publisher, replication: 2 });
+  const gpuInfo = await client.info(gpuNode.url);
+  assert.equal(gpuInfo.capabilities.accelerate, true);
+  assert.equal(gpuInfo.accelerators?.length, 1);
+
+  const matched = await client.findAccelerators({ kind: "gpu", minMemoryMb: 16384, capabilities: { fp16: true } });
+  assert.equal(matched.length, 1);
+  assert.equal(matched[0]!.peer, gpuNode.url);
+
+  const { cid: inputCid } = await client.putBlock(utf8("hello gpu"));
+  const spec: AccelJobSpec = {
+    v: 1,
+    abi: "pm-accel-1",
+    image: "ghcr.io/perqz/worker:v1",
+    input: inputCid,
+    accelerator: { kind: "gpu", minMemoryMb: 16384 },
+    privacyTier: "isolated",
+  };
+  const out = await client.runAccelJob(spec, { nodes: 1, quorum: 1 });
+  assert.equal(Buffer.from((await client.getBlock(out.output))!).toString(), "HELLO GPU");
+  assert.equal(out.results[0]!.abi, "pm-accel-1");
+
+  // StubAccelRunner on npuNode rejects pm-accel-1 execution with accel_runtime_unavailable
+  const npuSpec: AccelJobSpec = {
+    v: 1,
+    abi: "pm-accel-1",
+    image: "ghcr.io/perqz/npu-worker:v1",
+    input: inputCid,
+    accelerator: { kind: "npu", minMemoryMb: 4096 },
+  };
+  await assert.rejects(
+    client.runAccelJob(npuSpec, { nodes: 1, quorum: 1 }),
+    (e: MeshError) => e.code === "no_quorum" && e.message.includes("stubbed"),
+  );
+});
+
+test("MeshNode rejects pm-accel-1 jobs with accelerator_busy when all slots are active", async () => {
+  let releaseJob!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    releaseJob = resolve;
+  });
+  const slowRunner: AccelRunner = {
+    async run(_spec, input) {
+      await gate;
+      return input;
+    },
+  };
+  const busyNode = new MeshNode({
+    dataDir: await mkdtemp(join(tmpdir(), "pm-node-")),
+    identity: generateIdentity(),
+    publishers: [publisher.publicKey],
+    accelerators: [{ v: 1, kind: "gpu", vendor: "nvidia", model: "RTX 4090", count: 1, memoryMb: 24576 }],
+    accelRunner: slowRunner,
+    maxConcurrentAccelJobs: 1,
+  });
+  await busyNode.start();
+  nodes.push(busyNode);
+
+  const client = new MeshClient({ peers: [busyNode.url], identity: publisher, replication: 1 });
+  const { cid: inputCid } = await client.putBlock(utf8("busy test"));
+  const spec: AccelJobSpec = {
+    v: 1,
+    abi: "pm-accel-1",
+    image: "ghcr.io/perqz/worker:v1",
+    input: inputCid,
+    accelerator: { kind: "gpu", minMemoryMb: 16384 },
+  };
+
+  const first = client.runAccelJob(spec, { nodes: 1, quorum: 1 });
+  // Wait briefly until the first job enters slowRunner
+  await new Promise((r) => setTimeout(r, 30));
+  const info = await client.info(busyNode.url);
+  assert.equal(info.accelBusy, true);
+  assert.equal((await client.findAccelerators({ kind: "gpu" }, { skipBusy: true })).length, 0);
+
+  await assert.rejects(
+    client.runAccelJob(spec, { nodes: 1, quorum: 1 }),
+    (e: MeshError) => e.code === "no_quorum" && e.message.includes("busy"),
+  );
+
+  releaseJob();
+  await first;
+  const infoAfter = await client.info(busyNode.url);
+  assert.equal(infoAfter.accelBusy, false);
 });

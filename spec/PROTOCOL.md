@@ -42,7 +42,18 @@ Everything that is hashed or signed is serialised as canonical JSON:
 ## 5. Sealing
 
 AES-256-GCM, 32-byte key, 12-byte random IV, 16-byte tag. Sealed bytes = `iv | ciphertext | tag`. Optional
-additional authenticated data (AAD) is used by logs (§8).
+additional authenticated data (AAD) is used by logs (§8) and accelerated jobs (§7.1).
+
+## 5.1 Post-Quantum Hybrid Key Encapsulation & Dual Signatures
+
+- **Hybrid KEM (`SealedEnvelope`):** To protect ephemeral session keys against "Harvest Now, Decrypt Later",
+  senders encapsulate a 32-byte AES-256-GCM key using `X25519` (`x25519-hkdf-sha256`) or hybrid
+  `X25519 + ML-KEM-768` (FIPS 203, `x25519+ml-kem-768`), mixing secrets via `HKDF-SHA256` with info
+  `"pm-hybrid-kem:1"`.
+- **Dual Signatures (`HybridSigned`):** Long-lived signed objects (`AcceleratorCapability`, `AccelJobReceipt`,
+  `LogGenesis`, `LogEntry`) MAY carry optional `pqAlg` (e.g. `"ml-dsa-65"`), `pqSigner`, and `pqSig` over
+  canonical JSON of the object including `signer` and `sig`. Verifiers check Ed25519 always and the PQC
+  signature whenever `pqSig` is present.
 
 ## 6. Blocks, files and proofs
 
@@ -65,6 +76,22 @@ additional authenticated data (AAD) is used by logs (§8).
   declared maximum exceeds their memory limit.
 - Result: signed object `{"v":1,"job":jobId,"output":cid,"outputSize":n,"ms":n}`. Clients accept an output
   only when at least `quorum` results from distinct signers agree.
+
+## 7.1 Hardware accelerators and accelerated jobs (`pm-accel-1`)
+
+- **Accelerator capability** (signed object, canonical JSON):
+  `{"v":1,"kind":"gpu"|"npu"|"tpu"|"fpga"|"other","vendor":s,"model":s,"count":n,"memoryMb":n,"capabilities":{...}}`.
+  `count` and `memoryMb` MUST be positive integers; numeric values inside `capabilities` MUST be safe integers
+  per §3. Nodes advertise signed capabilities in `GET /v1/info` (`accelerators` array, plus
+  `capabilities.accelerate: true`) and in `InfoResponse.accelerators_json` (field 9). Renters MUST verify
+  each capability signature and check `signer == info.publicKey`.
+- **Accelerated job spec (`pm-accel-1`)** (canonical JSON):
+  `{"v":1,"abi":"pm-accel-1","image":s,"input":cid,"accelerator":{"kind":...,"minMemoryMb":n,"minCount":n,"vendor":s,"model":s,"capabilities":{...}}}`
+  with optional `"entrypoint":[s...]`, `"privacyTier":"isolated"|"tee"`, and `"limits":{...}`.
+  `jobId = cid(canonical spec)`. `pm-wasm-1` (§7) is unchanged.
+- **Accelerated job receipt**: signed object
+  `{"v":1,"abi":"pm-accel-1","job":jobId,"output":cid,"outputSize":n,"ms":n,"acceleratorId":cid}`.
+  `acceleratorId` is the CID of the unsigned canonical `AcceleratorCapability` that executed the job.
 
 ## 8. Logs (databases)
 
@@ -95,7 +122,7 @@ METHOD = `RPC`, path = `/v1/rpc/<Method>`, body = the frame payload, carried in 
 
 | Method and path                        | Body / reply                                                  | Auth |
 | -------------------------------------- | ------------------------------------------------------------- | ---- |
-| `GET /v1/info`                          | `{protocol, version, nodeId, publicKey, capabilities, open}`  |      |
+| `GET /v1/info`                          | `{protocol, version, nodeId, publicKey, capabilities, accelerators, open}` |      |
 | `GET /v1/peers`                         | `{peers: [url]}`                                              |      |
 | `GET` or `HEAD /v1/blocks/<cid>`        | raw bytes                                                     |      |
 | `PUT /v1/blocks?cid=<expected>`         | raw bytes → `{cid}`                                           | yes  |

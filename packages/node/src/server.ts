@@ -14,6 +14,17 @@ import {
 } from "@perqz/mesh-core";
 import { FsBlockStore, MAX_BLOCK_SIZE, respondToChallenge } from "@perqz/mesh-storage";
 import { executeJob, type JobLimits, validateSpec } from "@perqz/mesh-compute";
+import {
+  type AccelJobLimits,
+  type AccelRunner,
+  type AcceleratorCapability,
+  executeAccelJob,
+  matchNodeAccelerators,
+  signAcceleratorCapability,
+  type SignedAcceleratorCapability,
+  validateAccelSpec,
+  verifyAcceleratorCapability,
+} from "@perqz/mesh-accelerate";
 import type { LogEntry, LogGenesis } from "@perqz/mesh-db";
 import {
   acceptWebSocket,
@@ -51,6 +62,13 @@ export interface NodeOptions {
   /** Run compute jobs. Default false. */
   compute?: boolean;
   maxJobLimits?: Partial<JobLimits>;
+  /** Hardware accelerators (GPU, NPU, TPU, FPGA, other) offered by this node. */
+  accelerators?: (AcceleratorCapability | SignedAcceleratorCapability)[];
+  /** Execution backend for pm-accel-1 jobs (defaults to StubAccelRunner). */
+  accelRunner?: AccelRunner;
+  maxAccelJobLimits?: Partial<AccelJobLimits>;
+  /** Maximum concurrent pm-accel-1 jobs on this node (defaults to total offered accelerator count). */
+  maxConcurrentAccelJobs?: number;
   /** Stop accepting new blocks above this many bytes. */
   maxStorageBytes?: number;
   /** Other nodes (HTTP URLs), shared through Peers and used to fetch job inputs this node lacks. */
@@ -87,6 +105,9 @@ const STATUS: Record<string, number> = {
   unknown_method: 404,
   too_large: 413,
   compute_disabled: 501,
+  accel_disabled: 501,
+  accel_runtime_unavailable: 501,
+  accelerator_busy: 503,
   storage_full: 507,
   internal: 500,
 };
@@ -105,6 +126,7 @@ export class MeshNode {
   readonly blocks: FsBlockStore;
   readonly logs: FsLogStore;
   readonly nodeId: string;
+  readonly accelerators: SignedAcceleratorCapability[];
   private server: Server | null = null;
   private tcp: NetServer | null = null;
   private janus: JanusRoom | null = null;
@@ -115,6 +137,8 @@ export class MeshNode {
   private rtcPeers = 0;
   private peers: Set<string>;
   private storedBytes: number | null = null;
+  private activeAccelJobs = 0;
+  private readonly maxAccelSlots: number;
   private membership: Membership | null = null;
   private replicator: Replicator | null = null;
   url = "";
@@ -125,6 +149,10 @@ export class MeshNode {
     this.logs = new FsLogStore(join(opts.dataDir, "logs"));
     this.nodeId = nodeIdOf(opts.identity.publicKey);
     this.peers = new Set(opts.peers ?? []);
+    this.accelerators = (opts.accelerators ?? []).map((cap) =>
+      verifyAcceleratorCapability(cap) ? cap : signAcceleratorCapability(opts.identity, cap),
+    );
+    this.maxAccelSlots = opts.maxConcurrentAccelJobs ?? this.accelerators.reduce((sum, a) => sum + a.count, 0);
   }
 
   // ---------------------------------------------------------------- lifecycle
@@ -283,6 +311,9 @@ export class MeshNode {
       logs: true,
       compute: !!this.opts.compute,
       open: this.opts.publishers === "any",
+      accelerators: this.accelerators,
+      accelBusy: this.accelerators.length > 0 && this.activeAccelJobs >= this.maxAccelSlots,
+      activeAccelJobs: this.activeAccelJobs,
     };
   }
 
@@ -317,8 +348,6 @@ export class MeshNode {
 
   async runJob(spec: unknown, caller: string | null) {
     this.requirePublisher(caller);
-    if (!this.opts.compute) throw new MeshError("compute_disabled");
-    validateSpec(spec);
     const source = {
       get: async (cid: string) => {
         const local = await this.blocks.get(cid);
@@ -330,6 +359,28 @@ export class MeshNode {
         return fetched;
       },
     };
+    if (typeof spec === "object" && spec !== null && (spec as { abi?: unknown }).abi === "pm-accel-1") {
+      if (!this.accelerators.length) throw new MeshError("accel_disabled", "no accelerators offered by this node");
+      validateAccelSpec(spec);
+      const matched = matchNodeAccelerators(this.accelerators, spec.accelerator)[0];
+      if (!matched) throw new MeshError("accelerator_mismatch", "no offered accelerator satisfies job requirements");
+      if (this.activeAccelJobs >= this.maxAccelSlots) {
+        throw new MeshError("accelerator_busy", "all accelerator slots are busy");
+      }
+      this.activeAccelJobs++;
+      try {
+        const { result } = await executeAccelJob(spec, source, this.opts.identity, matched, {
+          sink: this.blocks,
+          nodeMax: this.opts.maxAccelJobLimits,
+          runner: this.opts.accelRunner,
+        });
+        return result;
+      } finally {
+        this.activeAccelJobs--;
+      }
+    }
+    if (!this.opts.compute) throw new MeshError("compute_disabled");
+    validateSpec(spec);
     const { result } = await executeJob(spec, source, this.opts.identity, { sink: this.blocks, nodeMax: this.opts.maxJobLimits });
     return result;
   }
@@ -357,8 +408,20 @@ export class MeshNode {
   /** Framed transports (protobuf messages from mesh.proto). */
   readonly rpc: RpcHandler = async (method, r, caller): Promise<Msg> => {
     switch (method) {
-      case "Info":
-        return this.info();
+      case "Info": {
+        const i = this.info();
+        return {
+          protocol: i.protocol,
+          version: i.version,
+          nodeId: i.nodeId,
+          publicKey: i.publicKey,
+          storage: i.storage,
+          logs: i.logs,
+          compute: i.compute,
+          open: i.open,
+          acceleratorsJson: i.accelerators.map(json),
+        };
+      }
       case "Peers":
         return { peers: [...this.peers] };
       case "GetBlock":
@@ -430,7 +493,11 @@ export class MeshNode {
 
     if (method === "GET" && seg[1] === "info" && seg.length === 2) {
       const i = this.info();
-      return this.send(res, 200, { ...i, capabilities: { storage: i.storage, logs: i.logs, compute: i.compute }, tcp: this.tcpAddress || undefined });
+      return this.send(res, 200, {
+        ...i,
+        capabilities: { storage: i.storage, logs: i.logs, compute: i.compute, accelerate: i.accelerators.length > 0 },
+        tcp: this.tcpAddress || undefined,
+      });
     }
     if (seg[1] === "peers" && seg.length === 2) {
       if (method === "GET") return this.send(res, 200, { peers: [...this.peers] });

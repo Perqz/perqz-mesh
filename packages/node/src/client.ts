@@ -9,6 +9,16 @@ import {
   readFile,
 } from "@perqz/mesh-storage";
 import { agree, jobIdOf, type JobResult, type JobSpec } from "@perqz/mesh-compute";
+import {
+  type AccelJobResult,
+  type AccelJobSpec,
+  type AcceleratorRequirement,
+  accelJobIdOf,
+  agreeAccel,
+  matchNodeAccelerators,
+  type SignedAcceleratorCapability,
+  verifyAcceleratorCapability,
+} from "@perqz/mesh-accelerate";
 import { type LogEntry, type LogGenesis, logIdOf, recover } from "@perqz/mesh-db";
 import { signRequest } from "./auth.js";
 
@@ -53,11 +63,15 @@ export class MeshClient {
   }
 
   info(peer: string) {
-    return this.json<{ nodeId: string; publicKey: string; version: string; capabilities: Record<string, boolean> }>(
-      peer,
-      "GET",
-      "/v1/info",
-    );
+    return this.json<{
+      nodeId: string;
+      publicKey: string;
+      version: string;
+      capabilities: Record<string, boolean>;
+      accelerators?: SignedAcceleratorCapability[];
+      accelBusy?: boolean;
+      activeAccelJobs?: number;
+    }>(peer, "GET", "/v1/info");
   }
 
   /** Learns more nodes from the known ones' peer lists. */
@@ -173,6 +187,56 @@ export class MeshClient {
     );
     const results = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value.result] : []));
     const agreed = agree(results, jobIdOf(spec), quorum, opts.trusted);
+    if (!agreed) {
+      const reasons = settled.flatMap((s) => (s.status === "rejected" ? [String((s.reason as Error).message)] : []));
+      throw new MeshError("no_quorum", reasons.join("; ") || "nodes disagreed");
+    }
+    return { ...agreed, results };
+  }
+
+  /** Finds peers offering at least one valid, signed accelerator matching `requirement`. */
+  async findAccelerators(
+    requirement: AcceleratorRequirement,
+    opts: { skipBusy?: boolean } = {},
+  ): Promise<{ peer: string; nodeId: string; publicKey: string; accelerators: SignedAcceleratorCapability[] }[]> {
+    const matches: { peer: string; nodeId: string; publicKey: string; accelerators: SignedAcceleratorCapability[] }[] = [];
+    for (const peer of this.peers) {
+      try {
+        const info = await this.info(peer);
+        if (opts.skipBusy && info.accelBusy) continue;
+        const valid = (info.accelerators ?? []).filter(
+          (cap) => verifyAcceleratorCapability(cap) && cap.signer === info.publicKey,
+        );
+        const matched = matchNodeAccelerators(valid, requirement);
+        if (matched.length) {
+          matches.push({ peer, nodeId: info.nodeId, publicKey: info.publicKey, accelerators: matched });
+        }
+      } catch {
+        /* unreachable peer */
+      }
+    }
+    return matches;
+  }
+
+  /**
+   * Runs an accelerated job (`pm-accel-1`) on `nodes` matching peers and accepts the output when `quorum` agree.
+   */
+  async runAccelJob(
+    spec: AccelJobSpec,
+    opts: { nodes?: number; quorum?: number; trusted?: ReadonlySet<string> } = {},
+  ): Promise<{ output: string; signers: string[]; results: AccelJobResult[] }> {
+    const nodes = opts.nodes ?? 1;
+    const quorum = opts.quorum ?? 1;
+    const matchedPeers = await this.findAccelerators(spec.accelerator);
+    const targets = matchedPeers.slice(0, nodes).map((m) => m.peer);
+    if (targets.length < quorum) {
+      throw new MeshError("not_enough_nodes", `${targets.length} matching accelerator nodes, quorum ${quorum}`);
+    }
+    const settled = await Promise.allSettled(
+      targets.map((p) => this.json<{ result: AccelJobResult }>(p, "POST", "/v1/jobs", { spec }, true)),
+    );
+    const results = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value.result] : []));
+    const agreed = agreeAccel(results, accelJobIdOf(spec), quorum, opts.trusted);
     if (!agreed) {
       const reasons = settled.flatMap((s) => (s.status === "rejected" ? [String((s.reason as Error).message)] : []));
       throw new MeshError("no_quorum", reasons.join("; ") || "nodes disagreed");

@@ -47,6 +47,61 @@ message InfoResponse {
   bool logs = 6;
   bool compute = 7;
   bool open = 8;
+  // Canonical-JSON bytes of each signed AcceleratorCapability offered by the node.
+  repeated bytes accelerators_json = 9;
+}
+
+enum AcceleratorKind {
+  ACCELERATOR_KIND_UNSPECIFIED = 0;
+  ACCELERATOR_KIND_GPU = 1;
+  ACCELERATOR_KIND_NPU = 2;
+  ACCELERATOR_KIND_TPU = 3;
+  ACCELERATOR_KIND_FPGA = 4;
+  ACCELERATOR_KIND_OTHER = 5;
+}
+
+// First-class protocol representation of a node's hardware accelerator inventory.
+// Signed capabilities travel as canonical-JSON bytes in InfoResponse.accelerators_json.
+message AcceleratorCapability {
+  uint32 v = 1;
+  AcceleratorKind kind = 2;
+  string vendor = 3;
+  string model = 4;
+  uint32 count = 5;
+  uint32 memory_mb = 6;
+  map<string, string> capabilities = 7;
+}
+
+// Requirement attached to a pm-accel-1 job spec and used for renter-side node matching.
+message AcceleratorRequirement {
+  AcceleratorKind kind = 1;
+  uint32 min_memory_mb = 2;
+  uint32 min_count = 3;
+  string vendor = 4;
+  string model = 5;
+  map<string, string> capabilities = 6;
+}
+
+// Accelerated job specification (abi = "pm-accel-1"). Travels as canonical JSON in RunJobRequest.spec_json.
+message AccelJobSpec {
+  uint32 v = 1;
+  string abi = 2;  // "pm-accel-1"
+  string image = 3;
+  string input = 4;
+  AcceleratorRequirement accelerator = 5;
+  repeated string entrypoint = 6;
+  string privacy_tier = 7;  // "isolated" or "tee"
+}
+
+// Signed receipt for a pm-accel-1 job. Travels as canonical JSON in RunJobResponse.result_json.
+message AccelJobReceipt {
+  uint32 v = 1;
+  string abi = 2;  // "pm-accel-1"
+  string job = 3;
+  string output = 4;
+  uint64 output_size = 5;
+  uint64 ms = 6;
+  string accelerator_id = 7;
 }
 
 message PeersRequest {}

@@ -9,16 +9,23 @@ import {
   decodeManifest,
   encodeManifest,
   generateIdentity,
+  generateHybridKemKeyPair,
   isCid,
   MeshError,
   nodeIdOf,
   open,
+  openForRecipient,
+  type PqcKemProvider,
+  type PqcSignProvider,
   randomKey,
   seal,
+  sealForRecipient,
   signObject,
+  signObjectHybrid,
   utf8,
   verifyCid,
   verifyObject,
+  verifyObjectHybrid,
 } from "./index.js";
 
 test("content IDs are stable, 55 characters, and detect changes", () => {
@@ -75,4 +82,40 @@ test("chunking and manifests", () => {
   const m = { v: 1 as const, type: "file" as const, size: 10, chunkSize: 4, chunks: [cidOf(data)] };
   assert.deepEqual(decodeManifest(encodeManifest(m)), m);
   assert.throws(() => decodeManifest(utf8('{"v":2}')), MeshError);
+});
+
+test("hybrid KEM sealing (X25519 + optional ML-KEM-768) and hybrid signatures", () => {
+  const kp = generateHybridKemKeyPair();
+  const env = sealForRecipient(kp.publicKey, utf8("quantum-ready"), utf8("aad1"));
+  assert.equal(env.capsule.alg, "x25519-hkdf-sha256");
+  assert.equal(Buffer.from(openForRecipient(kp, env, utf8("aad1"))).toString(), "quantum-ready");
+  assert.throws(() => openForRecipient(kp, env, utf8("wrong-aad")), MeshError);
+  assert.throws(() => openForRecipient(generateHybridKemKeyPair(), env, utf8("aad1")), MeshError);
+
+  // Hybrid X25519 + ML-KEM-768 via PqcKemProvider
+  const shared = randomKey();
+  const mockKem: PqcKemProvider = {
+    encapsulate: () => ({ sharedSecret: shared, ciphertextB64Url: "mock_ct" }),
+    decapsulate: (_dk, ct) => {
+      assert.equal(ct, "mock_ct");
+      return shared;
+    },
+  };
+  const pqKp = generateHybridKemKeyPair({ publicKey: "mock_ek", privateKey: "mock_dk" });
+  const pqEnv = sealForRecipient(pqKp.publicKey, utf8("mlkem-msg"), utf8("aad2"), mockKem);
+  assert.equal(pqEnv.capsule.alg, "x25519+ml-kem-768");
+  assert.equal(Buffer.from(openForRecipient(pqKp, pqEnv, utf8("aad2"), mockKem)).toString(), "mlkem-msg");
+  assert.throws(() => openForRecipient(pqKp, pqEnv, utf8("aad2")), (e: MeshError) => e.code === "pqc_unavailable");
+
+  // Hybrid Ed25519 + ML-DSA-65 signature
+  const id = generateIdentity();
+  const mockSign: PqcSignProvider = {
+    alg: "ml-dsa-65",
+    publicKey: "pq_pub_1",
+    sign: (d) => Buffer.from(d).toString("base64url").slice(0, 16),
+    verify: (pk, d, s) => pk === "pq_pub_1" && s === Buffer.from(d).toString("base64url").slice(0, 16),
+  };
+  const signed = signObjectHybrid(id, { v: 1, msg: "hi" }, mockSign);
+  assert.ok(verifyObjectHybrid(signed, mockSign));
+  assert.equal(verifyObjectHybrid({ ...signed, msg: "tampered" }, mockSign), false);
 });

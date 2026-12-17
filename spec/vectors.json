@@ -301,5 +301,37 @@
         "x-pm-sig": "q_U0mLuuVT3j-cMTFfNRdaweo4pBNXG2Dxp0nPxH_hjnua1dsaE4G0VYrOd4nCY4aNlQHVtqb3NOvvYJQRK-DA"
       }
     }
+  },
+  "accel": {
+    "capabilityId": "pm1vw2fstfwslbfisxasjkljadzvyr2r6vucwym2c7jrvtx2wjhsydq",
+    "capability": {
+      "v": 1,
+      "kind": "gpu",
+      "vendor": "nvidia",
+      "model": "RTX 4090",
+      "count": 1,
+      "memoryMb": 24576,
+      "capabilities": {
+        "fp16": true,
+        "tops": 1321
+      },
+      "signer": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+      "sig": "CV19c8bfbs2HveU86Ru361qXZXPYi-dgZUg6PLecTy7C3cvzhxPpDnmWFWocGSA_oHPMbEzZfQLORfrLkRwxCw"
+    },
+    "spec": {
+      "v": 1,
+      "abi": "pm-accel-1",
+      "image": "ghcr.io/perqz/worker:v1",
+      "input": "pm1ftze3os7wcrq4jxihmvmlopctynrmhs4d6tuexttaqzwfe4ltasa",
+      "accelerator": {
+        "kind": "gpu",
+        "minMemoryMb": 16384,
+        "capabilities": {
+          "fp16": true
+        }
+      },
+      "privacyTier": "isolated"
+    },
+    "jobId": "pm1vckujcszn66zrxz57biksqf7uf4dtxaxmrcj3c6bs2ouqjqjn3zq"
   }
 }
