@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cidOf, generateIdentity, MeshError, signObject, utf8 } from "@perqz/mesh-core";
+import type { ChildProcess } from "node:child_process";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { cidOf, generateIdentity, MeshError, randomKey, signObject, utf8 } from "@perqz/mesh-core";
 import {
   ACCELERATOR_KINDS,
   type AcceleratorCapability,
@@ -8,8 +11,14 @@ import {
   type AccelRunner,
   accelJobIdOf,
   agreeAccel,
+  buildDockerArgs,
+  detectAccelerators,
+  DockerAccelRunner,
   executeAccelJob,
   matchNodeAccelerators,
+  openAccelPayload,
+  parseNvidiaSmiCsv,
+  sealAccelPayload,
   signAcceleratorCapability,
   StubAccelRunner,
   validateAcceleratorCapability,
@@ -185,4 +194,106 @@ test("pm-accel-1 validation, stubbed runtime error, custom runner signed receipt
   assert.equal(agreeAccel([...results, lie, forged], jobId, 2)?.output, results[0]!.output);
   assert.equal(agreeAccel([results[0], results[0], lie], jobId, 2), null);
   assert.equal(agreeAccel(results, jobId, 4), null);
+});
+
+test("DockerAccelRunner enforces isolation flags, streams stdin/stdout, and enforces timeouts", async () => {
+  const cap: AcceleratorCapability = {
+    v: 1,
+    kind: "gpu",
+    vendor: "nvidia",
+    model: "RTX 4090",
+    count: 1,
+    memoryMb: 24576,
+  };
+  const spec: AccelJobSpec = {
+    v: 1,
+    abi: "pm-accel-1",
+    image: "ghcr.io/perqz/worker@sha256:abc",
+    input: "pm1ftze3os7wcrq4jxihmvmlopctynrmhs4d6tuexttaqzwfe4ltasa",
+    accelerator: { kind: "gpu", minMemoryMb: 16384 },
+    entrypoint: ["python3", "serve.py"],
+  };
+  const limits = { timeoutMs: 200, maxInputBytes: 1024, maxOutputBytes: 1024, maxMemoryMb: 4096 };
+  const args = buildDockerArgs(spec, limits, cap);
+  assert.ok(args.includes("--network=none"));
+  assert.ok(args.includes("--read-only"));
+  assert.ok(args.includes("--gpus"));
+  assert.ok(args.includes("4096m"));
+
+  let capturedCmd = "";
+  let capturedArgs: string[] = [];
+  const runner = new DockerAccelRunner({
+    spawnFn: (cmd, a) => {
+      capturedCmd = cmd;
+      capturedArgs = a;
+      const child = new EventEmitter() as ChildProcess & {
+        stdin: PassThrough;
+        stdout: PassThrough;
+        stderr: PassThrough;
+      };
+      child.stdin = new PassThrough();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      child.kill = () => true;
+      const chunks: Buffer[] = [];
+      child.stdin.on("data", (d: Buffer) => chunks.push(d));
+      child.stdin.on("end", () => {
+        child.stdout.end(Buffer.from(Buffer.concat(chunks).toString().toUpperCase()));
+        child.emit("close", 0);
+      });
+      return child;
+    },
+  });
+
+  const out = await runner.run(spec, utf8("hello docker"), limits, cap);
+  assert.equal(capturedCmd, "docker");
+  assert.deepEqual(capturedArgs, args);
+  assert.equal(Buffer.from(out).toString(), "HELLO DOCKER");
+
+  // Timeout kill path
+  let killed = false;
+  const slowRunner = new DockerAccelRunner({
+    spawnFn: () => {
+      const child = new EventEmitter() as ChildProcess & {
+        stdin: PassThrough;
+        stdout: PassThrough;
+        stderr: PassThrough;
+      };
+      child.stdin = new PassThrough();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      child.kill = () => {
+        killed = true;
+        return true;
+      };
+      return child;
+    },
+  });
+  await assert.rejects(
+    slowRunner.run(spec, utf8("hang"), { ...limits, timeoutMs: 40 }, cap),
+    (e: MeshError) => e.code === "timeout",
+  );
+  assert.equal(killed, true);
+});
+
+test("parseNvidiaSmiCsv, detectAccelerators, and sealAccelPayload/openAccelPayload", async () => {
+  const csv = "NVIDIA GeForce RTX 4090, 24576\nNVIDIA GeForce RTX 4090, 24576\nNVIDIA L4, 23034\n";
+  const parsed = parseNvidiaSmiCsv(csv);
+  assert.equal(parsed.length, 2);
+  assert.equal(parsed[0]!.count, 2);
+  assert.equal(parsed[0]!.memoryMb, 24576);
+  assert.equal(parsed[1]!.model, "NVIDIA L4");
+
+  const detected = await detectAccelerators(async () => ({ stdout: csv, stderr: "" }));
+  assert.equal(detected.length, 2);
+  const none = await detectAccelerators(async () => {
+    throw new Error("not installed");
+  });
+  assert.deepEqual(none, []);
+
+  const key = randomKey();
+  const jobId = "pm1vckujcszn66zrxz57biksqf7uf4dtxaxmrcj3c6bs2ouqjqjn3zq";
+  const sealed = sealAccelPayload(key, utf8("secret prompt"), jobId);
+  assert.equal(Buffer.from(openAccelPayload(key, sealed, jobId)).toString(), "secret prompt");
+  assert.throws(() => openAccelPayload(key, sealed, "pm1wrongjob"), (e: MeshError) => e.code === "decrypt_failed");
 });

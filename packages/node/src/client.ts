@@ -69,6 +69,8 @@ export class MeshClient {
       version: string;
       capabilities: Record<string, boolean>;
       accelerators?: SignedAcceleratorCapability[];
+      accelBusy?: boolean;
+      activeAccelJobs?: number;
     }>(peer, "GET", "/v1/info");
   }
 
@@ -195,11 +197,13 @@ export class MeshClient {
   /** Finds peers offering at least one valid, signed accelerator matching `requirement`. */
   async findAccelerators(
     requirement: AcceleratorRequirement,
+    opts: { skipBusy?: boolean } = {},
   ): Promise<{ peer: string; nodeId: string; publicKey: string; accelerators: SignedAcceleratorCapability[] }[]> {
     const matches: { peer: string; nodeId: string; publicKey: string; accelerators: SignedAcceleratorCapability[] }[] = [];
     for (const peer of this.peers) {
       try {
         const info = await this.info(peer);
+        if (opts.skipBusy && info.accelBusy) continue;
         const valid = (info.accelerators ?? []).filter(
           (cap) => verifyAcceleratorCapability(cap) && cap.signer === info.publicKey,
         );

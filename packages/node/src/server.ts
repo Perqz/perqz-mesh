@@ -67,6 +67,8 @@ export interface NodeOptions {
   /** Execution backend for pm-accel-1 jobs (defaults to StubAccelRunner). */
   accelRunner?: AccelRunner;
   maxAccelJobLimits?: Partial<AccelJobLimits>;
+  /** Maximum concurrent pm-accel-1 jobs on this node (defaults to total offered accelerator count). */
+  maxConcurrentAccelJobs?: number;
   /** Stop accepting new blocks above this many bytes. */
   maxStorageBytes?: number;
   /** Other nodes (HTTP URLs), shared through Peers and used to fetch job inputs this node lacks. */
@@ -105,6 +107,7 @@ const STATUS: Record<string, number> = {
   compute_disabled: 501,
   accel_disabled: 501,
   accel_runtime_unavailable: 501,
+  accelerator_busy: 503,
   storage_full: 507,
   internal: 500,
 };
@@ -134,6 +137,8 @@ export class MeshNode {
   private rtcPeers = 0;
   private peers: Set<string>;
   private storedBytes: number | null = null;
+  private activeAccelJobs = 0;
+  private readonly maxAccelSlots: number;
   private membership: Membership | null = null;
   private replicator: Replicator | null = null;
   url = "";
@@ -147,6 +152,7 @@ export class MeshNode {
     this.accelerators = (opts.accelerators ?? []).map((cap) =>
       verifyAcceleratorCapability(cap) ? cap : signAcceleratorCapability(opts.identity, cap),
     );
+    this.maxAccelSlots = opts.maxConcurrentAccelJobs ?? this.accelerators.reduce((sum, a) => sum + a.count, 0);
   }
 
   // ---------------------------------------------------------------- lifecycle
@@ -306,6 +312,8 @@ export class MeshNode {
       compute: !!this.opts.compute,
       open: this.opts.publishers === "any",
       accelerators: this.accelerators,
+      accelBusy: this.accelerators.length > 0 && this.activeAccelJobs >= this.maxAccelSlots,
+      activeAccelJobs: this.activeAccelJobs,
     };
   }
 
@@ -356,12 +364,20 @@ export class MeshNode {
       validateAccelSpec(spec);
       const matched = matchNodeAccelerators(this.accelerators, spec.accelerator)[0];
       if (!matched) throw new MeshError("accelerator_mismatch", "no offered accelerator satisfies job requirements");
-      const { result } = await executeAccelJob(spec, source, this.opts.identity, matched, {
-        sink: this.blocks,
-        nodeMax: this.opts.maxAccelJobLimits,
-        runner: this.opts.accelRunner,
-      });
-      return result;
+      if (this.activeAccelJobs >= this.maxAccelSlots) {
+        throw new MeshError("accelerator_busy", "all accelerator slots are busy");
+      }
+      this.activeAccelJobs++;
+      try {
+        const { result } = await executeAccelJob(spec, source, this.opts.identity, matched, {
+          sink: this.blocks,
+          nodeMax: this.opts.maxAccelJobLimits,
+          runner: this.opts.accelRunner,
+        });
+        return result;
+      } finally {
+        this.activeAccelJobs--;
+      }
     }
     if (!this.opts.compute) throw new MeshError("compute_disabled");
     validateSpec(spec);

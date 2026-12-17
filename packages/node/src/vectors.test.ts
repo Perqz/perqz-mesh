@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import * as core from "@perqz/mesh-core";
 import { MemoryBlockStore, readFile } from "@perqz/mesh-storage";
 import { jobIdOf } from "@perqz/mesh-compute";
+import { accelJobIdOf, verifyAcceleratorCapability } from "@perqz/mesh-accelerate";
 import { entryIdOf, logIdOf, materialize, type LogEntry } from "@perqz/mesh-db";
 import { encodeFrame, encodeMessage, METHODS, verifyRequest } from "@perqz/mesh-wire";
 
@@ -41,4 +42,6 @@ test("reference implementation matches spec/vectors.json", async () => {
     Buffer.from(encodeFrame({ id: 7, method: "PutBlock", payload: hex(p.frame.payloadHex), auth: p.frame.auth, response: false })).toString("hex"),
     p.frame.hex,
   );
+  assert.ok(verifyAcceleratorCapability(V.accel.capability));
+  assert.equal(accelJobIdOf(V.accel.spec), V.accel.jobId);
 });

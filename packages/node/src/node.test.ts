@@ -202,3 +202,53 @@ test("nodes advertise signed accelerators, match requirements, and run pm-accel-
     (e: MeshError) => e.code === "no_quorum" && e.message.includes("stubbed"),
   );
 });
+
+test("MeshNode rejects pm-accel-1 jobs with accelerator_busy when all slots are active", async () => {
+  let releaseJob!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    releaseJob = resolve;
+  });
+  const slowRunner: AccelRunner = {
+    async run(_spec, input) {
+      await gate;
+      return input;
+    },
+  };
+  const busyNode = new MeshNode({
+    dataDir: await mkdtemp(join(tmpdir(), "pm-node-")),
+    identity: generateIdentity(),
+    publishers: [publisher.publicKey],
+    accelerators: [{ v: 1, kind: "gpu", vendor: "nvidia", model: "RTX 4090", count: 1, memoryMb: 24576 }],
+    accelRunner: slowRunner,
+    maxConcurrentAccelJobs: 1,
+  });
+  await busyNode.start();
+  nodes.push(busyNode);
+
+  const client = new MeshClient({ peers: [busyNode.url], identity: publisher, replication: 1 });
+  const { cid: inputCid } = await client.putBlock(utf8("busy test"));
+  const spec: AccelJobSpec = {
+    v: 1,
+    abi: "pm-accel-1",
+    image: "ghcr.io/perqz/worker:v1",
+    input: inputCid,
+    accelerator: { kind: "gpu", minMemoryMb: 16384 },
+  };
+
+  const first = client.runAccelJob(spec, { nodes: 1, quorum: 1 });
+  // Wait briefly until the first job enters slowRunner
+  await new Promise((r) => setTimeout(r, 30));
+  const info = await client.info(busyNode.url);
+  assert.equal(info.accelBusy, true);
+  assert.equal((await client.findAccelerators({ kind: "gpu" }, { skipBusy: true })).length, 0);
+
+  await assert.rejects(
+    client.runAccelJob(spec, { nodes: 1, quorum: 1 }),
+    (e: MeshError) => e.code === "no_quorum" && e.message.includes("busy"),
+  );
+
+  releaseJob();
+  await first;
+  const infoAfter = await client.info(busyNode.url);
+  assert.equal(infoAfter.accelBusy, false);
+});
