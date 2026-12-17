@@ -43,8 +43,9 @@ and the HTTP API.
   so replica nodes can store, check and serve them but cannot read, change, reorder or forge them. A lost
   writer copy is rebuilt from the replicas.
 
-Status: **0.1, early.** The formats are versioned (`pm1` content IDs, `pm-wasm-1` jobs, `pm-log` v1) and may
-change before 1.0. Nodes find each other through a list you give them; see [Roadmap](#roadmap).
+Status: **0.2, early.** The formats are versioned (`pm1` content IDs, `pm-wasm-1` and `pm-accel-1` jobs,
+`pm-hybrid-kem:1`, `pm-log` v1) and may change before 1.0. Nodes find each other through a list you give
+them; see [Roadmap](#roadmap).
 
 ## Install
 
@@ -67,7 +68,7 @@ Straight from GitHub, before the registry releases:
 ```text
 Rust    Cargo.toml:  perqz-mesh = { git = "https://github.com/Perqz/perqz-mesh" }
 Swift   Package.swift: .package(url: "https://github.com/Perqz/perqz-mesh.git", branch: "main")
-Java    JitPack repo https://jitpack.io, dependency com.github.sankar2389:perqz-mesh:main-SNAPSHOT
+Java    JitPack repo https://jitpack.io, dependency com.github.Perqz:perqz-mesh:main-SNAPSHOT
 C#      reference csharp/src/PerqzMesh/PerqzMesh.csproj (NuGet package Perqz.Mesh after the first release)
 Python  pip install "git+https://github.com/Perqz/perqz-mesh#subdirectory=python"
 ```

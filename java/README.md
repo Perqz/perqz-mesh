@@ -24,4 +24,4 @@ PM_LIVE_HOST_HTTP=http://127.0.0.1:4931 PM_LIVE_HOST_TCP=tcp://127.0.0.1:4932 sc
 ```
 
 `pom.xml` builds a jar with `mvn package`. Until it is on Maven Central, use JitPack: add the repository
-`https://jitpack.io` and the dependency `com.github.sankar2389:perqz-mesh:main-SNAPSHOT` (or a tag).
+`https://jitpack.io` and the dependency `com.github.Perqz:perqz-mesh:main-SNAPSHOT` (or a tag).
