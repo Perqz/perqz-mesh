@@ -66,6 +66,22 @@ additional authenticated data (AAD) is used by logs (§8).
 - Result: signed object `{"v":1,"job":jobId,"output":cid,"outputSize":n,"ms":n}`. Clients accept an output
   only when at least `quorum` results from distinct signers agree.
 
+## 7.1 Hardware accelerators and accelerated jobs (`pm-accel-1`)
+
+- **Accelerator capability** (signed object, canonical JSON):
+  `{"v":1,"kind":"gpu"|"npu"|"tpu"|"fpga"|"other","vendor":s,"model":s,"count":n,"memoryMb":n,"capabilities":{...}}`.
+  `count` and `memoryMb` MUST be positive integers; numeric values inside `capabilities` MUST be safe integers
+  per §3. Nodes advertise signed capabilities in `GET /v1/info` (`accelerators` array, plus
+  `capabilities.accelerate: true`) and in `InfoResponse.accelerators_json` (field 9). Renters MUST verify
+  each capability signature and check `signer == info.publicKey`.
+- **Accelerated job spec (`pm-accel-1`)** (canonical JSON):
+  `{"v":1,"abi":"pm-accel-1","image":s,"input":cid,"accelerator":{"kind":...,"minMemoryMb":n,"minCount":n,"vendor":s,"model":s,"capabilities":{...}}}`
+  with optional `"entrypoint":[s...]`, `"privacyTier":"isolated"|"tee"`, and `"limits":{...}`.
+  `jobId = cid(canonical spec)`. `pm-wasm-1` (§7) is unchanged.
+- **Accelerated job receipt**: signed object
+  `{"v":1,"abi":"pm-accel-1","job":jobId,"output":cid,"outputSize":n,"ms":n,"acceleratorId":cid}`.
+  `acceleratorId` is the CID of the unsigned canonical `AcceleratorCapability` that executed the job.
+
 ## 8. Logs (databases)
 
 - Genesis (canonical JSON): `{"v":1,"type":"pm-log","name":s,"writer":publicKey,"created":unixMs}`.
@@ -95,7 +111,7 @@ METHOD = `RPC`, path = `/v1/rpc/<Method>`, body = the frame payload, carried in 
 
 | Method and path                        | Body / reply                                                  | Auth |
 | -------------------------------------- | ------------------------------------------------------------- | ---- |
-| `GET /v1/info`                          | `{protocol, version, nodeId, publicKey, capabilities, open}`  |      |
+| `GET /v1/info`                          | `{protocol, version, nodeId, publicKey, capabilities, accelerators, open}` |      |
 | `GET /v1/peers`                         | `{peers: [url]}`                                              |      |
 | `GET` or `HEAD /v1/blocks/<cid>`        | raw bytes                                                     |      |
 | `PUT /v1/blocks?cid=<expected>`         | raw bytes → `{cid}`                                           | yes  |

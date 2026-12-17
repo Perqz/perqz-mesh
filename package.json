@@ -9,6 +9,7 @@
     "packages/web",
     "packages/storage",
     "packages/compute",
+    "packages/accelerate",
     "packages/db",
     "packages/node",
     "packages/mesh"

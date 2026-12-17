@@ -46,6 +46,7 @@ export const METHODS: Record<string, MethodDef> = {
       s("logs", "bool", 6),
       s("compute", "bool", 7),
       s("open", "bool", 8),
+      s("acceleratorsJson", "bytes", 9, true),
     ],
     write: false,
   },
