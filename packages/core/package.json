@@ -1,6 +1,6 @@
 {
   "name": "@perqz/mesh-core",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Perqz Mesh core: content IDs, ed25519 identities, signing, encryption and chunking.",
   "license": "Apache-2.0",
   "type": "module",

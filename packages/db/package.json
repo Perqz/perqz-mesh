@@ -1,6 +1,6 @@
 {
   "name": "@perqz/mesh-db",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Perqz Mesh database: single-writer signed change logs, encrypted so replicas cannot read them.",
   "license": "Apache-2.0",
   "type": "module",
@@ -41,6 +41,6 @@
     "access": "public"
   },
   "dependencies": {
-    "@perqz/mesh-core": "0.2.0"
+    "@perqz/mesh-core": "0.2.1"
   }
 }

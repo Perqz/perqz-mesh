@@ -1,6 +1,6 @@
 {
   "name": "@perqz/mesh",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Perqz Mesh: one import for storage, compute and encrypted database replicas across many nodes.",
   "license": "Apache-2.0",
   "type": "module",
@@ -41,12 +41,12 @@
     "access": "public"
   },
   "dependencies": {
-    "@perqz/mesh-core": "0.2.0",
-    "@perqz/mesh-storage": "0.2.0",
-    "@perqz/mesh-compute": "0.2.0",
-    "@perqz/mesh-accelerate": "0.2.0",
-    "@perqz/mesh-db": "0.2.0",
-    "@perqz/mesh-node": "0.2.0",
-    "@perqz/mesh-wire": "0.2.0"
+    "@perqz/mesh-core": "0.2.1",
+    "@perqz/mesh-storage": "0.2.1",
+    "@perqz/mesh-compute": "0.2.1",
+    "@perqz/mesh-accelerate": "0.2.1",
+    "@perqz/mesh-db": "0.2.1",
+    "@perqz/mesh-node": "0.2.1",
+    "@perqz/mesh-wire": "0.2.1"
   }
 }

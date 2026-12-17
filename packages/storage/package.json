@@ -1,6 +1,6 @@
 {
   "name": "@perqz/mesh-storage",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Perqz Mesh storage: block stores, files split into content-addressed chunks, storage proofs.",
   "license": "Apache-2.0",
   "type": "module",
@@ -41,6 +41,6 @@
     "access": "public"
   },
   "dependencies": {
-    "@perqz/mesh-core": "0.2.0"
+    "@perqz/mesh-core": "0.2.1"
   }
 }

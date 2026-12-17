@@ -1,6 +1,6 @@
 {
   "name": "@perqz/mesh-accelerate",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Perqz Mesh accelerate: signed hardware accelerator capabilities (GPU, NPU, TPU, FPGA, other) and pm-accel-1 job specs.",
   "license": "Apache-2.0",
   "type": "module",
@@ -42,7 +42,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@perqz/mesh-core": "0.2.0",
-    "@perqz/mesh-storage": "0.2.0"
+    "@perqz/mesh-core": "0.2.1",
+    "@perqz/mesh-storage": "0.2.1"
   }
 }
