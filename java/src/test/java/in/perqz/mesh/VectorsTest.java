@@ -118,6 +118,10 @@ public final class VectorsTest {
     Map<String, Object> ra = o(pb.get("rpcAuth"));
     check("rpc auth", Clients.signRequest(id, "RPC", s(ra.get("path")), h(ra.get("payloadHex")), Long.parseLong(s(ra.get("ts")))).equals(o(ra.get("headers"))));
 
+    Map<String, Object> ac = o(V.get("accel"));
+    check("accel capability sig", Mesh.verifyObject(ac.get("capability")));
+    check("accel job id", Mesh.cidOf(Json.canonicalBytes(ac.get("spec"))).equals(ac.get("jobId")));
+
     System.out.println(passed + " passed, " + failed + " failed");
     if (failed > 0) System.exit(1);
   }

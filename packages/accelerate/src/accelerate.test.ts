@@ -337,3 +337,36 @@ test("executeAccelJob reassembles chunked manifest inputs and chunks large outpu
   const reassembled = await readFile(store, result.output);
   assert.equal(Buffer.from(reassembled).toString(), Buffer.from(bigInput).toString().toUpperCase());
 });
+
+test(
+  "DockerAccelRunner live E2E against local Docker daemon (set PM_DOCKER_E2E=1)",
+  { skip: process.env.PM_DOCKER_E2E !== "1" },
+  async () => {
+    const store = new MemoryBlockStore();
+    const inputCid = await store.put(utf8("hello live docker"));
+    const id = generateIdentity();
+    const cap = signAcceleratorCapability(id, {
+      v: 1,
+      kind: "other",
+      vendor: "docker",
+      model: "alpine-cat",
+      count: 1,
+      memoryMb: 512,
+    });
+    const spec: AccelJobSpec = {
+      v: 1,
+      abi: "pm-accel-1",
+      image: "alpine:3.20",
+      entrypoint: ["cat"],
+      input: inputCid,
+      accelerator: { kind: "other", minMemoryMb: 256 },
+      limits: { timeoutMs: 15_000, maxMemoryMb: 256 },
+    };
+    const { result, output } = await executeAccelJob(spec, store, id, cap, {
+      sink: store,
+      runner: new DockerAccelRunner(),
+    });
+    assert.ok(verifyAccelResult(result, accelJobIdOf(spec)));
+    assert.equal(Buffer.from(output).toString(), "hello live docker");
+  },
+);

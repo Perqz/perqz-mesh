@@ -123,3 +123,11 @@ fn protobuf() {
     assert_eq!(back.get("auth"), frame.get("auth"));
     assert_eq!(back.get("payload"), frame.get("payload"));
 }
+
+#[test]
+fn accel_vectors() {
+    let v = v();
+    let a = &v["accel"];
+    assert!(verify_object(&a["capability"]));
+    assert_eq!(cid_of(&canonical_bytes(&a["spec"])), s(&a["jobId"]));
+}
